@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { detectLang } from '../app/speech/lang.js';
+import { detectLang, parseLangTag } from '../app/speech/lang.js';
 
 
 test('lang detects it and en, and refuses too little text', () => {
@@ -106,4 +106,29 @@ test('terse technical notes still count as their language', () => {
 test('addresses do not count as words', () => {
   const line = 'La casa di mia nonna è in un piccolo paese vicino alla costa https://example.com/the-end-of-it-and-the-rest-of-this ';
   assert.equal(detectLang(line), 'it');
+});
+
+test('language tags reduce to a two-letter language and a region', () => {
+  const cases = {
+    it: ['it', null, 'it'],
+    ita: ['it', null, 'it'],
+    ITA: ['it', null, 'it'],
+    eng: ['en', null, 'en'],
+    fre: ['fr', null, 'fr'],
+    fra: ['fr', null, 'fr'],
+    it_IT: ['it', 'IT', 'it-IT'],
+    'IT-it': ['it', 'IT', 'it-IT'],
+    'en-GB': ['en', 'GB', 'en-GB'],
+    ' en-gb ': ['en', 'GB', 'en-GB'],
+    'zh-Hant-TW': ['zh', 'TW', 'zh-TW'],
+    'es-419': ['es', '419', 'es-419'],
+    no: ['nb', null, 'nb'],
+    constructor: ['constructor', null, 'constructor'],
+  };
+  for (const [tag, [language, region, canonical]] of Object.entries(cases)) {
+    assert.deepEqual(parseLangTag(tag), { language, region, canonical }, tag);
+  }
+  for (const empty of ['', '   ', null, undefined]) {
+    assert.deepEqual(parseLangTag(empty), { language: '', region: null, canonical: '' });
+  }
 });
