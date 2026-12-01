@@ -24,6 +24,18 @@ const UTF8_MARK: &[u8] = b"\xEF\xBB\xBF";
 const UTF16_LE_MARK: [u8; 2] = [0xFF, 0xFE];
 const UTF16_BE_MARK: [u8; 2] = [0xFE, 0xFF];
 const HIGHEST_HEADING: u8 = 6;
+// A line break inside a paragraph, as the documents give it: a blank line, two of them, ends the paragraph.
+const LINE_BREAK: char = '\u{2028}';
+// A paragraph longer than this, in characters, is cut at its sentences: a chapter in one block is hard to read.
+const LONGEST_PARAGRAPH: usize = 1200;
+// The size of the paragraphs cut from a long one, in characters: about that of a paragraph of a novel.
+const PARAGRAPH_CHARS: usize = 500;
+const SENTENCE_ENDS: [char; 4] = ['.', '!', '?', '…'];
+// What may close a sentence after its end, and open the next.
+const CLOSING_MARKS: [char; 8] = ['"', '\'', '”', '’', '»', '›', ')', ']'];
+const OPENING_MARKS: [char; 9] = ['"', '\'', '“', '‘', '«', '‹', '(', '[', '—'];
+// The most letters of a word with a capital, like "Mr." or "J.", whose full stop ends no sentence.
+const LONGEST_ABBREVIATION: usize = 3;
 // Windows-1252 from 0x80 to 0x9F; the rest of its bytes are the Latin-1 letters of the same number.
 const WINDOWS_1252_HIGH: [char; 32] = [
     '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8D}', 'Ž', '\u{8F}',
@@ -55,12 +67,18 @@ impl Blocks {
         self.headings.push(Heading { level, text, line });
     }
 
+    /// A paragraph of the document: one for each part its blank lines leave, and a long one cut at its sentences.
     pub fn paragraph(&mut self, text: &str) {
-        let text = tidy(text);
-        if !text.is_empty() {
-            let line = self.block(None);
-            self.html
-                .push_str(&format!("<p {}>{}</p>\n", sourcepos(line), escape(&text)));
+        let lines: Vec<&str> = text.split(LINE_BREAK).collect();
+        for part in lines.split(|line| line.trim().is_empty()) {
+            let text = tidy(&part.join(" "));
+            for piece in cut_long(&text) {
+                if !piece.is_empty() {
+                    let line = self.block(None);
+                    self.html
+                        .push_str(&format!("<p {}>{}</p>\n", sourcepos(line), escape(piece)));
+                }
+            }
         }
     }
 
@@ -135,6 +153,56 @@ fn sourcepos(line: u32) -> String {
 /// Spaces, tabs and line breaks as the single spaces a reader sees.
 fn tidy(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// A paragraph too long to read as one, in paragraphs of a usual size cut between its sentences; one of a usual
+/// size, or without sentences to cut at, stays whole.
+fn cut_long(text: &str) -> Vec<&str> {
+    if text.chars().count() <= LONGEST_PARAGRAPH {
+        return vec![text];
+    }
+    let mut cuts = Vec::new();
+    let mut start = 0;
+    for space in sentence_ends(text) {
+        if text[start..space].chars().count() >= PARAGRAPH_CHARS {
+            cuts.push(space);
+            start = space + 1;
+        }
+    }
+    // A last piece too short to stand alone stays with the one before it.
+    if text[start..].chars().count() < PARAGRAPH_CHARS / 2 {
+        cuts.pop();
+    }
+    let mut pieces = Vec::new();
+    let mut start = 0;
+    for cut in cuts {
+        pieces.push(&text[start..cut]);
+        start = cut + 1;
+    }
+    pieces.push(&text[start..]);
+    pieces
+}
+
+/// Where the sentences of a tidy text end: the spaces after an end mark, and the quotes or brackets that close it,
+/// before a capital, a digit or what opens a sentence.
+fn sentence_ends(text: &str) -> impl Iterator<Item = usize> + '_ {
+    text.match_indices(' ').map(|(at, _)| at).filter(|&at| {
+        let before = text[..at].trim_end_matches(CLOSING_MARKS);
+        let word = before.rsplit(' ').next().unwrap_or_default();
+        let starts_one = text[at + 1..].chars().next().is_some_and(|next| {
+            next.is_uppercase() || next.is_numeric() || OPENING_MARKS.contains(&next)
+        });
+        before.ends_with(SENTENCE_ENDS) && starts_one && !abbreviation(word)
+    })
+}
+
+/// A short word with a capital and a full stop, like "Mr." or "J.": its full stop ends no sentence.
+fn abbreviation(word: &str) -> bool {
+    word.strip_suffix('.').is_some_and(|stem| {
+        stem.chars().count() <= LONGEST_ABBREVIATION
+            && stem.chars().next().is_some_and(char::is_uppercase)
+            && stem.chars().all(char::is_alphabetic)
+    })
 }
 
 fn escape(text: &str) -> String {
@@ -458,7 +526,8 @@ pub fn convert_docx(bytes: &[u8]) -> Result<Rendered, ConvertError> {
                     }
                     "numPr" => open.numbered = true,
                     "t" => in_text = true,
-                    "tab" | "br" | "cr" => open.text.push(' '),
+                    "tab" => open.text.push(' '),
+                    "br" | "cr" => open.text.push(LINE_BREAK),
                     _ => {}
                 }
             }
@@ -534,7 +603,8 @@ pub fn convert_odt(bytes: &[u8]) -> Result<Rendered, ConvertError> {
                     return;
                 }
                 match (name.as_str(), block.as_mut()) {
-                    ("s" | "tab" | "line-break", Some(open)) => open.text.push(' '),
+                    ("s" | "tab", Some(open)) => open.text.push(' '),
+                    ("line-break", Some(open)) => open.text.push(LINE_BREAK),
                     (_, Some(_)) => {}
                     ("h", None) => {
                         let level = attribute(element, "outline-level")
@@ -777,9 +847,8 @@ pub fn convert_rtf(bytes: &[u8]) -> Result<Rendered, ConvertError> {
                     let current = groups.last_mut().ok_or(ConvertError)?;
                     match word {
                         "par" | "sect" | "page" | "row" => text.end_paragraph(group),
-                        "line" | "tab" | "cell" | "emspace" | "enspace" | "qmspace" => {
-                            text.push(group, ' ')
-                        }
+                        "line" => text.push(group, LINE_BREAK),
+                        "tab" | "cell" | "emspace" | "enspace" | "qmspace" => text.push(group, ' '),
                         "emdash" => text.push(group, '—'),
                         "endash" => text.push(group, '–'),
                         "bullet" => text.push(group, '•'),
@@ -1260,5 +1329,70 @@ Ultimo senza fine";
             .collect();
         assert_eq!(headings, [(1, 1), (6, 6)]);
         assert_eq!(rendered.title.as_deref(), Some("Title of it"));
+    }
+
+    #[test]
+    fn a_blank_line_inside_a_paragraph_starts_another() {
+        let word = docx(
+            "<w:p><w:r><w:t>Il titolo</w:t><w:br/><w:br/><w:br/><w:br/><w:t>Uno.</w:t><w:br/><w:br/>\
+             <w:t>Due</w:t><w:br/><w:t>ancora.</w:t><w:br/><w:br/></w:r></w:p>",
+            None,
+        );
+        let rendered = convert_docx(&word).unwrap();
+        assert_eq!(
+            paragraphs_of(&rendered),
+            ["Il titolo", "Uno.", "Due ancora."]
+        );
+        assert_eq!(lines_of(&rendered.html), [1, 2, 3]);
+        let open = odt(
+            "<text:p>Uno.<text:line-break/> <text:line-break/>Due<text:line-break/>ancora.</text:p>",
+        );
+        assert_eq!(
+            paragraphs_of(&convert_odt(&open).unwrap()),
+            ["Uno.", "Due ancora."]
+        );
+        let rtf = convert_rtf(br"{\rtf1 Uno.\line\line Due\line ancora.\par}").unwrap();
+        assert_eq!(paragraphs_of(&rtf), ["Uno.", "Due ancora."]);
+    }
+
+    #[test]
+    fn a_long_paragraph_is_cut_at_its_sentences_into_paragraphs_of_a_usual_size() {
+        let sentence =
+            "The drums of war were soon to roar across the vast and ancient Empire once more.";
+        let text = vec![sentence; 40].join(" ");
+        let mut blocks = Blocks::default();
+        blocks.paragraph(&text);
+        let rendered = blocks.finish();
+        let paragraphs = paragraphs_of(&rendered);
+        assert!(paragraphs.len() > 1);
+        assert_eq!(paragraphs.join(" "), text);
+        for paragraph in &paragraphs {
+            assert!(paragraph.ends_with('.'));
+            let length = paragraph.chars().count();
+            assert!(
+                (PARAGRAPH_CHARS / 2..=PARAGRAPH_CHARS * 2).contains(&length),
+                "{length}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_paragraph_is_cut_only_between_sentences() {
+        let sentence = "Mr. Smith said “yes!” to the 3.5 tons, and asked why. ";
+        let text = sentence.repeat(60);
+        let mut blocks = Blocks::default();
+        blocks.paragraph(&text);
+        for paragraph in paragraphs_of(&blocks.finish()) {
+            assert!(paragraph.starts_with("Mr. Smith"), "{paragraph}");
+            assert!(paragraph.ends_with("asked why."), "{paragraph}");
+        }
+    }
+
+    #[test]
+    fn a_paragraph_of_a_usual_size_or_without_sentences_stays_whole() {
+        let mut blocks = Blocks::default();
+        blocks.paragraph(&"Short one. Another short one. ".repeat(10));
+        blocks.paragraph(&"words without an end ".repeat(200));
+        assert_eq!(paragraphs_of(&blocks.finish()).len(), 2);
     }
 }
