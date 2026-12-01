@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- A Word, OpenDocument or RTF document whose paragraphs are separated by blank lines instead of real paragraphs no longer opens as a single block: each blank line starts a new paragraph, as in Word. A paragraph that is too long with no breaks at all is split between its sentences into paragraphs of the usual size for a novel.
+
 ## [0.9.1] - 2026-11-26
 
 ### Added
