@@ -168,7 +168,6 @@ async function startShell(openDocument, {
         },
       }),
     },
-    webview: { getCurrentWebview: () => ({ onDragDropEvent: () => {} }) },
     app: { getVersion: async () => '1.2.3' },
     dialog: {
       open: async (dialogOptions) => {
@@ -1797,4 +1796,46 @@ test('the report of the tabs says how the reading goes', async (t) => {
   await shell.wait();
   assert.equal(shell.state.dump[0].speech, null);
   assert.equal(shell.state.dump[0].speechBar, null);
+});
+
+function dropFiles(shell, type, names) {
+  const event = new shell.window.Event(type, { bubbles: true, cancelable: true });
+  event.dataTransfer = { types: ['Files'], files: names.map((name) => ({ name })), dropEffect: 'none' };
+  shell.document.body.dispatchEvent(event);
+  return event;
+}
+
+test('files dragged over the window get the zone, and a book dropped goes to the app to open', async () => {
+  const shell = await startShell(async (path) => markdownDoc(path, 'x'));
+  await shell.settled();
+  const posted = [];
+  globalThis.chrome = { webview: { postMessageWithAdditionalObjects: (message, files) => posted.push([message, files]) } };
+  try {
+    assert.equal(dropFiles(shell, 'dragenter', []).defaultPrevented, true);
+    assert.ok(shell.document.querySelector('.dropzone:not(.refused)'));
+    dropFiles(shell, 'drop', ['C:\\libri\\a.epub']);
+    assert.equal(shell.document.querySelector('.dropzone'), null);
+    assert.deepEqual(posted.map(([message, files]) => [message, files.map(({ name }) => name)]), [
+      [{ mochi: 'drop' }, ['C:\\libri\\a.epub']],
+    ]);
+  } finally {
+    delete globalThis.chrome;
+  }
+});
+
+test('a drop of files the app cannot open says so, and hands nothing over', async () => {
+  const shell = await startShell(async (path) => markdownDoc(path, 'x'));
+  await shell.settled();
+  const posted = [];
+  globalThis.chrome = { webview: { postMessageWithAdditionalObjects: (...args) => posted.push(args) } };
+  try {
+    dropFiles(shell, 'dragenter', []);
+    dropFiles(shell, 'drop', ['foto.png']);
+    const zone = shell.document.querySelector('.dropzone.refused');
+    assert.ok(zone);
+    assert.ok(zone.textContent.includes('foto.png'));
+    assert.deepEqual(posted, []);
+  } finally {
+    delete globalThis.chrome;
+  }
 });

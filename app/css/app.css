@@ -1118,9 +1118,12 @@ sup a, a.footnote-ref, .footnote-ref a { padding: 0 .15em; text-decoration: none
 @keyframes loading { from { translate: -100% 0; } to { translate: 280% 0; } }
 @media (prefers-reduced-motion: reduce) { .loading-bar::after { animation: none; translate: 90% 0; } }
 
-/* A file being dragged over the window: the whole window takes it, and says first if it will not. */
-.dropzone { position: fixed; inset: 14px; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: var(--space-5); border: 2px dashed var(--line-strong); border-radius: 16px; background: color-mix(in srgb, var(--bg) 92%, transparent); text-align: center; pointer-events: none; }
-.dropzone.refused { border-color: var(--warning); }
+/* A file being dragged over the window: the whole window takes it, and after the drop says if it will not open it. */
+.dropzone { position: fixed; inset: 14px; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: var(--space-5); border: 2px dashed var(--line-strong); border-radius: 16px; background: color-mix(in srgb, var(--bg) 92%, transparent); text-align: center; }
+/* The zone takes the drag over the frames of a book too, as one piece. */
+.dropzone > * { pointer-events: none; }
+/* After the drop: the page goes on under it. */
+.dropzone.refused { border-color: var(--warning); pointer-events: none; }
 .dropzone.refused .icon { color: var(--warning); }
 .dropzone strong { font: 650 20px/1.25 var(--font-display); overflow-wrap: anywhere; }
 .dropzone span { color: var(--muted); font: 14px/1.5 var(--font-ui); }

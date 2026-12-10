@@ -132,7 +132,6 @@ async function startBookShell({ bookmarks = [], makeBook = async () => goodBook(
         },
       }),
     },
-    webview: { getCurrentWebview: () => ({ onDragDropEvent: () => {} }) },
     app: { getVersion: async () => '1.2.3' },
     dialog: { open: async () => null },
   };
