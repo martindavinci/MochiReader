@@ -177,7 +177,7 @@ function drawTabTools() {
   drawnToolsLang = getLang();
   [...tabRow.children].filter((child) => child !== tabBar).forEach((child) => child.remove());
   tabTools = createTabTools(tabRow, {
-    onOpen: pickFiles,
+    onHome: showHomePage,
     onCount: (opener) => togglePanel(PANEL_TABS, opener),
     onContents: (opener) => togglePanel(PANEL_TOC, opener),
     onBookmarks: (opener) => togglePanel(PANEL_DOCUMENT_BOOKMARKS, opener),
@@ -218,6 +218,8 @@ function refresh() {
   for (const [id, entry] of entries) entry.pane.classList.toggle('active', id === active?.id);
   speech?.tabShown(entries.get(active?.id));
   home.classList.toggle('active', !active);
+  // With tabs open, the home page sits under their bar, which has no document to act on.
+  tabRow.classList.toggle('on-home', !active);
   if (!panels.current()) focusText();
   drawTabBar();
   showBookmarkCount();
@@ -248,6 +250,13 @@ function closeTab(id) {
   tabs.close(id);
   refresh();
   if (!tabs.active()) showRecents();
+}
+
+/** The "+" of the tab bar: the home page in front, with the recent files and the button that opens one. */
+async function showHomePage() {
+  tabs.showHome();
+  refresh();
+  await showRecents();
 }
 
 const recentsLabels = () => ({

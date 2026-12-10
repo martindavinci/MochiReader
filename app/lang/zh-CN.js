@@ -61,6 +61,7 @@ export default {
   'book.damagedText': '书中本章的文件已损坏。书的其余部分可以正常阅读。',
 
   'tabs.close': '关闭标签页',
+  'tabs.new': '新标签页',
   'tabs.all': '所有标签页',
   'tabs.title': '已打开的标签页',
 

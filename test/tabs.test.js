@@ -162,3 +162,18 @@ test('the list from all cannot change the tabs', () => {
   t.all().pop();
   assert.equal(t.all().length, 1);
 });
+
+test('the home page leaves every tab open with none in front', () => {
+  const t = new Tabs();
+  const a = t.open('C:\\x\\a.md');
+  const b = t.open('C:\\x\\b.md');
+  t.showHome();
+  assert.equal(t.active(), null);
+  assert.equal(t.all().length, 2);
+  t.close(a.id);
+  assert.equal(t.active(), null);
+  assert.equal(t.next().id, b.id);
+  t.showHome();
+  assert.equal(t.open('C:\\x\\b.md').created, false);
+  assert.equal(t.active().id, b.id);
+});

@@ -61,6 +61,7 @@ export default {
   'book.damagedText': 'Il suo file nel libro è danneggiato. Il resto del libro si legge normalmente.',
 
   'tabs.close': 'Chiudi scheda',
+  'tabs.new': 'Nuova scheda',
   'tabs.all': 'Tutte le schede',
   'tabs.title': 'Schede aperte',
 

@@ -61,6 +61,7 @@ export default {
   'book.damagedText': 'O arquivo dele dentro do livro está danificado. O resto do livro pode ser lido normalmente.',
 
   'tabs.close': 'Fechar aba',
+  'tabs.new': 'Nova aba',
   'tabs.all': 'Todas as abas',
   'tabs.title': 'Abas abertas',
 

@@ -68,6 +68,11 @@ export class Tabs {
     if (this.#tabs.some((tab) => tab.id === id)) this.#activeId = id;
   }
 
+  /** Leaves every tab open with none in front, so that the home page shows. */
+  showHome() {
+    this.#activeId = null;
+  }
+
   /**
    * Closing the active tab activates the one that takes its place, or the previous one if it was the last.
    * @param {number} id An unknown id changes nothing.
