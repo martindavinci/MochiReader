@@ -145,7 +145,7 @@ export default {
   'options.epubAuto': '自動',
   'options.epubPaginated': 'ページ',
   'options.epubScrolled': 'スクロール',
-  'options.translationLayout': '翻訳した本',
+  'options.translationLayout': '翻訳した文章',
   'options.layoutSingle': '1 言語',
   'options.layoutColumns': '2 列',
   'options.layoutInterleaved': '交互',

@@ -145,7 +145,7 @@ export default {
   'options.epubAuto': '자동',
   'options.epubPaginated': '페이지',
   'options.epubScrolled': '스크롤',
-  'options.translationLayout': '번역된 책',
+  'options.translationLayout': '번역한 글',
   'options.layoutSingle': '한 언어',
   'options.layoutColumns': '2열',
   'options.layoutInterleaved': '번갈아',

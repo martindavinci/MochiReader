@@ -145,7 +145,7 @@ export default {
   'options.epubAuto': '自动',
   'options.epubPaginated': '分页',
   'options.epubScrolled': '滚动',
-  'options.translationLayout': '翻译的图书',
+  'options.translationLayout': '翻译后的文字',
   'options.layoutSingle': '单一语言',
   'options.layoutColumns': '双栏',
   'options.layoutInterleaved': '交替',

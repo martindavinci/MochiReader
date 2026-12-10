@@ -52,6 +52,18 @@ export function blockSources(blocks) {
  */
 export function applyTranslation(doc, texts, { lang }) {
   const blocks = translatableBlocks(doc.body);
+  translateBlocks(doc, blocks, texts, { lang });
+  wrapStrayText(doc, blocks);
+}
+
+/**
+ * Puts the translations into these blocks; a block already translated, or with `null`, is left as it is.
+ * @param {Document} doc Where the blocks are.
+ * @param {Element[]} blocks From `translatableBlocks`.
+ * @param {(string|null)[]} texts One per block.
+ * @param {{lang: string}} options The language of the translation.
+ */
+export function translateBlocks(doc, blocks, texts, { lang }) {
   blocks.forEach((block, i) => {
     const text = texts[i];
     if (text == null || translationOf(block)) return;
@@ -75,7 +87,6 @@ export function applyTranslation(doc, texts, { lang }) {
       console.warn(error);
     }
   });
-  wrapStrayText(doc, blocks);
 }
 
 /**
@@ -130,24 +141,35 @@ export function markPending(doc, text) {
  * @param {'single'|'columns'|'interleaved'} layout
  */
 export function setMain(doc, main, layout) {
-  const root = doc.documentElement;
   if (doc.head && !doc.head.querySelector(`style[${STYLE}]`)) {
     const sheet = doc.createElement('style');
     sheet.setAttribute(STYLE, '');
     sheet.textContent = BILINGUAL_CSS;
     doc.head.append(sheet);
   }
+  markMain(doc.documentElement, doc.body, main, layout);
+}
+
+/**
+ * What `setMain` does to a page, done to a part of one: `root` takes the attributes the styles go by, and the blocks
+ * are those of `body`. A document of the app is translated this way, inside its article.
+ * @param {Element} root
+ * @param {Element} body
+ * @param {'original'|'translated'} main
+ * @param {'single'|'columns'|'interleaved'} layout
+ */
+export function markMain(root, body, main, layout) {
   root.setAttribute(MAIN, main);
   root.setAttribute(LAYOUT, layout);
   const translated = main === 'translated';
-  doc.querySelectorAll(`[${ORIG_ATTR}]`).forEach((el) => el.toggleAttribute(NOREAD, translated));
-  doc.body.querySelectorAll(`[${TR_ATTR}]:not([${PENDING}])`).forEach((el) => el.toggleAttribute(NOREAD, !translated));
-  doc.querySelectorAll(`[${UNTRANSLATED}]`).forEach((el) => {
+  body.querySelectorAll(`[${ORIG_ATTR}]`).forEach((el) => el.toggleAttribute(NOREAD, translated));
+  body.querySelectorAll(`[${TR_ATTR}]:not([${PENDING}])`).forEach((el) => el.toggleAttribute(NOREAD, !translated));
+  body.querySelectorAll(`[${UNTRANSLATED}]`).forEach((el) => {
     el.removeAttribute(UNTRANSLATED);
     el.removeAttribute(NOREAD);
   });
   if (!translated) return;
-  translatableBlocks(doc.body).filter((block) => !translationOf(block)).forEach((block) => {
+  translatableBlocks(body).filter((block) => !translationOf(block)).forEach((block) => {
     if (block.hasAttribute(NOREAD)) return;
     block.setAttribute(UNTRANSLATED, '');
     block.setAttribute(NOREAD, '');
@@ -172,22 +194,31 @@ export function originalPoint(node, offset) {
  * Inside the frame of a chapter: how the layouts look. A place in the book is in the original, so an original hidden in
  * one language keeps its box, with no height: foliate can still scroll to it, and lands on its translation.
  */
-const TRANSLATED_BLOCK = `body :has(> [${TR_ATTR}]:not([${PENDING}]))`;
-const TRANSLATION = `body [${TR_ATTR}]:not([${PENDING}])`;
-export const BILINGUAL_CSS = `
-html[${LAYOUT}="single"][${MAIN}="translated"] body [${ORIG_ATTR}]:not([${STRAY}]) { display: block; height: 0; overflow: hidden; }
-html[${LAYOUT}="single"][${MAIN}="original"] ${TRANSLATION} { display: none !important; }
-html:not([${MAIN}="translated"]) [${PENDING}] { display: none !important; }
+/**
+ * @param {string} root The element `markMain` marks, as a selector: `html` in a chapter.
+ * @param {string} body What holds the blocks under it, followed by a space: `body ` in a chapter, nothing in a document.
+ * @returns {string} The styles of the layouts.
+ */
+export function bilingualCss(root, body) {
+  const TRANSLATED_BLOCK = `${body}:has(> [${TR_ATTR}]:not([${PENDING}]))`;
+  const TRANSLATION = `${body}[${TR_ATTR}]:not([${PENDING}])`;
+  return `
+${root}[${LAYOUT}="single"][${MAIN}="translated"] ${body}[${ORIG_ATTR}]:not([${STRAY}]) { display: block; height: 0; overflow: hidden; }
+${root}[${LAYOUT}="single"][${MAIN}="original"] ${TRANSLATION} { display: none !important; }
+${root}:not([${MAIN}="translated"]) [${PENDING}] { display: none !important; }
 [${PENDING}] { font-style: italic; opacity: 0.7; margin-bottom: 1em; }
-html[${LAYOUT}="interleaved"] ${TRANSLATION} { display: block; margin-top: 0.4em; }
-html[${LAYOUT}="columns"] ${TRANSLATED_BLOCK} {
+${root}[${LAYOUT}="interleaved"] ${TRANSLATION} { display: block; margin-top: 0.4em; }
+${root}[${LAYOUT}="columns"] ${TRANSLATED_BLOCK} {
   display: grid; grid-template-columns: 1fr 1fr; column-gap: 1.5em; align-items: start;
 }
-html[${LAYOUT}="columns"] ${TRANSLATED_BLOCK} > * { min-width: 0; }
-html:not([${LAYOUT}="single"])[${MAIN}="translated"] body [${ORIG_ATTR}],
-html:not([${LAYOUT}="single"])[${MAIN}="original"] ${TRANSLATION} { opacity: 0.6; }
+${root}[${LAYOUT}="columns"] ${TRANSLATED_BLOCK} > * { min-width: 0; }
+${root}:not([${LAYOUT}="single"])[${MAIN}="translated"] ${body}[${ORIG_ATTR}],
+${root}:not([${LAYOUT}="single"])[${MAIN}="original"] ${TRANSLATION} { opacity: 0.6; }
 @media (max-width: 600px) {
-  html[${LAYOUT}="columns"] ${TRANSLATED_BLOCK} { display: block; }
-  html[${LAYOUT}="columns"] ${TRANSLATION} { display: block; margin-top: 0.4em; }
+  ${root}[${LAYOUT}="columns"] ${TRANSLATED_BLOCK} { display: block; }
+  ${root}[${LAYOUT}="columns"] ${TRANSLATION} { display: block; margin-top: 0.4em; }
 }
 `;
+}
+
+export const BILINGUAL_CSS = bilingualCss('html', 'body ');
