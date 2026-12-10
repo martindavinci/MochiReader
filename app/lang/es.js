@@ -61,6 +61,7 @@ export default {
   'book.damagedText': 'Su archivo dentro del libro está dañado. El resto del libro se lee con normalidad.',
 
   'tabs.close': 'Cerrar pestaña',
+  'tabs.new': 'Nueva pestaña',
   'tabs.all': 'Todas las pestañas',
   'tabs.title': 'Pestañas abiertas',
 

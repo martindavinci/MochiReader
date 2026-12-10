@@ -61,6 +61,7 @@ export default {
   'book.damagedText': '책 안의 이 장 파일이 손상되었습니다. 나머지는 정상적으로 읽을 수 있습니다.',
 
   'tabs.close': '탭 닫기',
+  'tabs.new': '새 탭',
   'tabs.all': '모든 탭',
   'tabs.title': '열린 탭',
 

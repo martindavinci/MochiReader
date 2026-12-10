@@ -93,12 +93,12 @@ export function watchTabOverflow(bar, onOverflow) {
 /**
  * What sits beside the tabs, always in the same place, so nothing has to be remembered as a key.
  * @param {HTMLElement} row Where the tabs are.
- * @param {{onOpen: () => void, onCount: (opener: Element) => void, onContents: (opener: Element) => void,
+ * @param {{onHome: () => void, onCount: (opener: Element) => void, onContents: (opener: Element) => void,
  *   onBookmarks: (opener: Element) => void, onRead: () => void, onMore: (opener: Element) => void}} handlers
  * @returns {{setCount: (count: number|null) => void, setBookmarks: (count: number) => void,
  *   setReading: (reading: boolean) => void}}
  */
-export function createTabTools(row, { onOpen, onCount, onContents, onBookmarks, onRead, onMore }) {
+export function createTabTools(row, { onHome, onCount, onContents, onBookmarks, onRead, onMore }) {
   const document = row.ownerDocument;
   const tool = (className, glyph, label, keys, action) => {
     const button = document.createElement('button');
@@ -110,19 +110,19 @@ export function createTabTools(row, { onOpen, onCount, onContents, onBookmarks, 
     button.addEventListener('click', () => action(button));
     return button;
   };
-  const added = tool('tab-new', 'add', t('tools.open'), 'Ctrl+O', onOpen);
+  const added = tool('tab-new', 'add', t('tabs.new'), null, onHome);
   const count = tool('tab-count', null, t('tabs.all'), null, onCount);
   count.hidden = true;
   const number = document.createElement('span');
   count.append(number, icon(document, 'chevron', 12));
-  const read = tool('tool tool-read', 'speaker', t('tools.read'), 'F5', onRead);
+  const read = tool('tool tool-read document-tool', 'speaker', t('tools.read'), 'F5', onRead);
   const readLabel = document.createElement('span');
   readLabel.className = 'label';
   readLabel.textContent = t('tools.read');
   read.append(readLabel);
   read.setAttribute('aria-pressed', 'false');
   // Where the bookmarks of the document are, so it stays on a narrow window too.
-  const bookmarks = tool('tool tool-bookmarks', 'bookmark', t('tools.bookmarks'), null, onBookmarks);
+  const bookmarks = tool('tool tool-bookmarks document-tool', 'bookmark', t('tools.bookmarks'), null, onBookmarks);
   const marks = document.createElement('span');
   marks.className = 'tool-count';
   marks.hidden = true;
@@ -130,7 +130,7 @@ export function createTabTools(row, { onOpen, onCount, onContents, onBookmarks, 
   const tools = document.createElement('div');
   tools.className = 'toolbar';
   tools.append(
-    tool('tool optional', 'contents', t('tools.contents'), 'Ctrl+T', onContents),
+    tool('tool optional document-tool', 'contents', t('tools.contents'), 'Ctrl+T', onContents),
     bookmarks,
     read,
     tool('tool', 'more', t('tools.more'), null, onMore),

@@ -61,6 +61,7 @@ export default {
   'book.damagedText': 'Son fichier dans le livre est endommagé. Le reste du livre se lit normalement.',
 
   'tabs.close': 'Fermer l’onglet',
+  'tabs.new': 'Nouvel onglet',
   'tabs.all': 'Tous les onglets',
   'tabs.title': 'Onglets ouverts',
 

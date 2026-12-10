@@ -61,6 +61,7 @@ export default {
   'book.damagedText': '本の中のこの章のファイルが破損しています。ほかの部分は普通に読めます。',
 
   'tabs.close': 'タブを閉じる',
+  'tabs.new': '新しいタブ',
   'tabs.all': 'すべてのタブ',
   'tabs.title': '開いているタブ',
 

@@ -61,6 +61,7 @@ export default {
   'book.damagedText': 'Its file inside the book is damaged. The rest of the book reads normally.',
 
   'tabs.close': 'Close tab',
+  'tabs.new': 'New tab',
   'tabs.all': 'All tabs',
   'tabs.title': 'Open tabs',
 

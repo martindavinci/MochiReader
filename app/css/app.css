@@ -249,6 +249,10 @@ foliate-view {
   --icon-fill: var(--bg);
 }
 
+/* Reached from the "+" of the tabs: their bar is the head, and has no document in front to act on. */
+#tabbar-row:not([hidden]) ~ #panes .home-head { display: none; }
+#tabbar-row.on-home .document-tool { display: none; }
+
 article:empty { display: none; }
 
 /* It stays in sight however far down the text is, and the text below stays readable. One line, whatever the width of
