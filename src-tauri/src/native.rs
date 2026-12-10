@@ -132,8 +132,10 @@ pub fn disable_browser_features(controller: &ICoreWebView2Controller) -> windows
     }
 }
 
-/// What the page posts with the files dropped on it (`DROP_MESSAGE` of `file-drop.js`), as WebView2 writes it.
-const DROP_MESSAGE_JSON: &str = r#"{"mochi":"drop"}"#;
+/// What the page posts with the files dropped on it (`DROP_MESSAGE` of `file-drop.js`). A string, because the handler
+/// of wry comes first and fails on any other message, and WebView2 asks no handler after one that failed. Tauri takes
+/// the string for a call too, and only writes in the console that it is not one.
+const DROP_MESSAGE: &str = "mochi:drop";
 
 /// Gives `on_paths` the paths of the files dropped on the page. The page hands WebView2 the files it got with
 /// `chrome.webview.postMessageWithAdditionalObjects`, and only WebView2 knows where they are: a page learns their names.
@@ -145,8 +147,8 @@ pub fn on_dropped_files(
     on_paths: impl Fn(Vec<String>) + 'static,
 ) -> windows::core::Result<()> {
     let handler = WebMessageReceivedEventHandler::create(Box::new(move |_, args| {
-        if let Some(args) = args {
-            let paths = dropped_paths(&args, origin)?;
+        // Every message of the page comes here too: this handler fails on none, so none stops here.
+        if let Some(paths) = args.and_then(|args| dropped_paths(&args, origin).ok()) {
             if !paths.is_empty() {
                 on_paths(paths);
             }
@@ -167,14 +169,14 @@ fn dropped_paths(
     origin: &str,
 ) -> windows::core::Result<Vec<String>> {
     let mut source = PWSTR::null();
-    let mut json = PWSTR::null();
+    let mut message = PWSTR::null();
     unsafe {
         args.Source(&raw mut source)?;
-        args.WebMessageAsJson(&raw mut json)?;
+        args.TryGetWebMessageAsString(&raw mut message)?;
     }
     let source = take_pwstr(source);
     let from_app = source == origin || source.starts_with(&format!("{origin}/"));
-    if !from_app || take_pwstr(json) != DROP_MESSAGE_JSON {
+    if !from_app || take_pwstr(message) != DROP_MESSAGE {
         return Ok(Vec::new());
     }
     let objects = unsafe {

@@ -1816,7 +1816,7 @@ test('files dragged over the window get the zone, and a book dropped goes to the
     dropFiles(shell, 'drop', ['C:\\libri\\a.epub']);
     assert.equal(shell.document.querySelector('.dropzone'), null);
     assert.deepEqual(posted.map(([message, files]) => [message, files.map(({ name }) => name)]), [
-      [{ mochi: 'drop' }, ['C:\\libri\\a.epub']],
+      ['mochi:drop', ['C:\\libri\\a.epub']],
     ]);
   } finally {
     delete globalThis.chrome;
