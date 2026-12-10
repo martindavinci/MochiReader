@@ -32,9 +32,10 @@ Double-click a file and read it, or have it read aloud. What you read never leav
 - Remembers the last voice used for each language.
 - Books show their chapter, page and progress. A chapter reads as one long scroll by default, with the next one offered at its foot; pages, with arrows to turn them, are in Options.
 - Table of contents, bookmarks with undo, and recent files, each a click away beside the tabs. The bookmark button lists the bookmarks of the document being read and adds one where you are.
+- The text runs at its usual width, or wider for a large screen; a translation side by side gets twice the room.
 - Light and dark themes, or the one Windows uses. Nine languages: English, Italian, German, Spanish, French, Portuguese (Brazil), Japanese, Korean and Simplified Chinese. Every action has a key, and F1 lists them.
 - The speed and the volume of the voice from the reading bar, kept between sessions.
-- Translates books offline with the models of Firefox Translations, EPUB and PDF alike. Original | Translated at the top of a book chooses the language shown and read aloud; the voice never mixes the two, and waits for a chapter not translated yet. In Options a translated book shows one language at a time, both side by side, or each paragraph followed by its translation. The chapter on screen comes first, then the rest of the book in the background, kept on disk. Places and bookmarks stay the same with or without the translation.
+- Translates books and documents offline with the models of Firefox Translations: EPUB and PDF, Markdown, text, Word, OpenDocument and RTF. Original | Translated at the top of a book, or in the corner of a document, chooses the language shown and read aloud; the voice never mixes the two, and waits for a chapter not translated yet. In Options a translated book shows one language at a time, both side by side, or each paragraph followed by its translation. The chapter on screen comes first, then the rest of the book in the background, kept on disk. Places and bookmarks stay the same with or without the translation.
 
 <p align="center">
   <img src="docs/screenshots/reading-aloud.png" width="49%" alt="A Markdown note being read aloud, with the sentence highlighted and the reading bar at the bottom" valign="top">
@@ -68,11 +69,11 @@ For more natural voices, open Options with Ctrl+, and choose "Manage voices…".
 
 The voices are kept in `%LOCALAPPDATA%\io.github.martindavinci.mochireader\voices`; a portable copy keeps them in its `data` folder. The voice engine, ONNX Runtime and eSpeak NG, is in the `engine` folder of the app.
 
-### Translate a book
+### Translate a book or a document
 
-Press Translated at the top of a book. The first time, MochiReader offers the model of that pair of languages, about 35 MB, from Mozilla's Firefox Translations (MPL-2.0); a pair without a model of its own goes through English, with two. The models and the translated chapters are kept in `%LOCALAPPDATA%\io.github.martindavinci.mochireader\translation`, and Options lists the models with a way to remove them, or to update one when the app brings a newer model (the books then translate again with it).
+Press Translated at the top of a book, or in the top corner of a document. The first time, MochiReader offers the model of that pair of languages, about 35 MB, from Mozilla's Firefox Translations (MPL-2.0); a pair without a model of its own goes through English, with two. The models and the translated chapters are kept in `%LOCALAPPDATA%\io.github.martindavinci.mochireader\translation`, and Options lists the models with a way to remove them, or to update one when the app brings a newer model (the books then translate again with it).
 
-The language to translate into is the language of the app unless you choose another in Options, where you also choose how a translated book looks. Books with a fixed layout are not translated.
+The language to translate into is the language of the app unless you choose another in Options, where you also choose how a translated book looks. Books with a fixed layout are not translated. A document that does not say its language (a Markdown file can, with `lang` in its front matter) is translated when its text is in English or Italian, the languages the app recognises.
 
 ## Privacy
 

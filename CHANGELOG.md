@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Documents translate like books: Markdown, text, Word, OpenDocument and RTF. Original | Translated sits in the top corner of the document, and the voice reads the language chosen. The page on screen is translated first, then the rest of the document, and the translation is kept on disk for as long as the file stays the same. A document that does not say its language is translated when it is in English or Italian.
+- Options choose the width of the text: normal, wide or widest, for documents and books alike. A book or a document translated side by side gets twice the width, so neither column is cramped.
+
+### Changed
+
+- The + beside the tabs opens the home page, with the recent files and the button that opens a file, instead of going straight to the file dialog.
+
 ## [0.9.2] - 2026-12-01
 
 ### Fixed
