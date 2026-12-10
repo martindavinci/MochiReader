@@ -9,6 +9,7 @@ import { openMarkdown } from '../readers/markdown.js';
 import { caretAt } from '../core/caret.js';
 import { renderHome, mascot } from './home.js';
 import { icon } from './icons.js';
+import { listenFileDrops, postDroppedFiles } from './file-drop.js';
 import {
   applyOptions, focusedOption, focusOption, interfaceLang, nextTextSize, readOptions, renderOptions, renderVoiceOptions,
   TRANSLATION_MODELS_CLASS, textWidthScale, translationTargetOf,
@@ -21,7 +22,6 @@ import { createTabTools, renderTabBar, watchTabOverflow } from './tabbar.js';
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 const { getCurrentWindow } = window.__TAURI__.window;
-const { getCurrentWebview } = window.__TAURI__.webview;
 const { getVersion } = window.__TAURI__.app;
 const { open: openDialog } = window.__TAURI__.dialog;
 
@@ -119,6 +119,9 @@ let drawnToolsLang = null;
 let appVersion = '';
 let lastInputWasKey = false;
 let dropZone = null;
+let refusedZoneTimer = 0;
+/** @type {{watch: (doc: Document) => void}|null} */
+let fileDrops = null;
 /** Reading aloud, once it has been asked for: everything it needs stays out of the first frame. */
 let speech = null;
 let speechLoading = null;
@@ -582,6 +585,7 @@ async function showBook(doc, host, savedPosition) {
     hash,
     savedPosition,
     openExternal: (url) => invoke('open_external', { url }),
+    watchFrame: (frameDoc) => fileDrops?.watch(frameDoc),
     unreadableSection: t('epub.sectionError'),
     // Nothing of the engine loads until the book is first translated.
     translation: {
@@ -1766,18 +1770,20 @@ async function onAppClosing() {
   await invoke('close_ready');
 }
 
-/** The whole window takes the file, and says before the drop whether it will open it. */
-function showDropZone(paths) {
-  const refused = paths.find((path) => !isSupported(path));
-  const accepted = paths.some(isSupported);
+/**
+ * The whole window takes the file. Which files they are the page learns only at the drop: then a file it cannot open
+ * gets the zone again, saying so, for a while.
+ */
+function showDropZone(refusedName = null) {
+  clearTimeout(refusedZoneTimer);
   dropZone?.remove();
   dropZone = document.createElement('div');
-  dropZone.className = accepted ? 'dropzone' : 'dropzone refused';
+  dropZone.className = refusedName === null ? 'dropzone' : 'dropzone refused';
   const title = document.createElement('strong');
-  title.textContent = accepted ? t('drop.title') : t('drop.refusedTitle', { name: fileName(refused ?? '') });
+  title.textContent = refusedName === null ? t('drop.title') : t('drop.refusedTitle', { name: refusedName });
   const text = document.createElement('span');
-  text.textContent = accepted ? t('drop.text') : t('drop.refusedText');
-  dropZone.append(accepted ? mascot(document, DROP_MASCOT_PX) : icon(document, 'alert', 40), title, text);
+  text.textContent = refusedName === null ? t('drop.text') : t('drop.refusedText');
+  dropZone.append(refusedName === null ? mascot(document, DROP_MASCOT_PX) : icon(document, 'alert', 40), title, text);
   document.body.append(dropZone);
 }
 
@@ -1786,13 +1792,20 @@ function hideDropZone() {
   dropZone = null;
 }
 
+/** Only files the app opens go on to it: when none is, the zone says so. */
+function onFilesDropped(files) {
+  const names = Array.from(files, (file) => file.name);
+  if (names.some(isSupported)) {
+    postDroppedFiles(files);
+    return;
+  }
+  showDropZone(names[0] ?? '');
+  refusedZoneTimer = setTimeout(hideDropZone, TOAST_MS);
+}
+
 /** Not needed for the first frame, so they do not delay it. */
 function listenAfterFirstPaint() {
-  getCurrentWebview().onDragDropEvent(({ payload }) => {
-    if (payload.type === 'enter') showDropZone(payload.paths);
-    if (payload.type === 'leave' || payload.type === 'drop') hideDropZone();
-    if (payload.type === 'drop') openPaths(payload.paths);
-  });
+  fileDrops = listenFileDrops(document, { onEnter: showDropZone, onLeave: hideDropZone, onDrop: onFilesDropped });
   document.addEventListener('mousedown', () => {
     lastInputWasKey = false;
   }, { capture: true });

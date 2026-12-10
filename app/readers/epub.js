@@ -280,8 +280,11 @@ function followOtherLinks(view, doc, index, openExternal) {
   });
 }
 
-/** @returns {(callback: (event: Event) => void) => void} What the reader offers as `onInput`. */
-function watchSections(view, openExternal, handCallbacks) {
+/**
+ * @param {(doc: Document) => void} watchFrame Gets the document of each section, which the drags over it reach alone.
+ * @returns {(callback: (event: Event) => void) => void} What the reader offers as `onInput`.
+ */
+function watchSections(view, openExternal, handCallbacks, watchFrame = () => {}) {
   const callbacks = [];
   const pass = (event) => callbacks.forEach((callback) => callback(event));
   // A book on pages has nothing to scroll: its pages only turn with the keys of the app.
@@ -292,6 +295,7 @@ function watchSections(view, openExternal, handCallbacks) {
   view.addEventListener('pointerdown', handMoved);
   view.addEventListener('load', ({ detail: { doc, index } }) => {
     followOtherLinks(view, doc, index, openExternal);
+    watchFrame(doc);
     // None of these leaves the frame of the section, and a new section is a new frame.
     doc.addEventListener('keydown', pass);
     doc.addEventListener('click', pass);
@@ -675,7 +679,7 @@ export async function openEpub(url, host, opts, loadFoliate = importFoliate) {
     prepareSections(book, opts);
     letSizesFollowTheText(book);
     const handCallbacks = [];
-    const onInput = watchSections(view, opts.openExternal, handCallbacks);
+    const onInput = watchSections(view, opts.openExternal, handCallbacks, opts.watchFrame);
     view.addEventListener('external-link', (event) => {
       event.preventDefault();
       opts.openExternal(event.detail.href_);

@@ -439,8 +439,13 @@ fn create_window(app: &mut tauri::App) -> tauri::Result<()> {
             native::set_window_placement(hwnd, placed);
         }
     }
-    window.with_webview(|webview| {
-        let _ = native::disable_browser_features(&webview.controller());
+    let drops = app.handle().clone();
+    window.with_webview(move |webview| {
+        let controller = webview.controller();
+        let _ = native::disable_browser_features(&controller);
+        let _ = native::on_dropped_files(&controller, protocol::APP_ORIGIN, move |paths| {
+            let _ = drops.emit(OPEN_PATHS_EVENT, paths);
+        });
     })?;
     let handle = app.handle().clone();
     std::thread::spawn(move || {

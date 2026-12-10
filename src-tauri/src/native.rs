@@ -8,9 +8,11 @@ use std::mem::size_of;
 use std::os::windows::process::CommandExt;
 use std::process::Command;
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    ICoreWebView2Controller, ICoreWebView2Settings3,
+    ICoreWebView2Controller, ICoreWebView2File, ICoreWebView2Settings3,
+    ICoreWebView2WebMessageReceivedEventArgs, ICoreWebView2WebMessageReceivedEventArgs2,
 };
-use windows::core::{w, Interface, BOOL, HSTRING};
+use webview2_com::{take_pwstr, WebMessageReceivedEventHandler};
+use windows::core::{w, Interface, BOOL, HSTRING, PWSTR};
 use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, RECT};
 use windows::Win32::Globalization::{NormalizationD, NormalizeString};
 use windows::Win32::Graphics::Dwm::{
@@ -128,6 +130,71 @@ pub fn disable_browser_features(controller: &ICoreWebView2Controller) -> windows
             .cast::<ICoreWebView2Settings3>()?
             .SetAreBrowserAcceleratorKeysEnabled(false)
     }
+}
+
+/// What the page posts with the files dropped on it (`DROP_MESSAGE` of `file-drop.js`), as WebView2 writes it.
+const DROP_MESSAGE_JSON: &str = r#"{"mochi":"drop"}"#;
+
+/// Gives `on_paths` the paths of the files dropped on the page. The page hands WebView2 the files it got with
+/// `chrome.webview.postMessageWithAdditionalObjects`, and only WebView2 knows where they are: a page learns their names.
+/// The drop handler of Tauri cannot take them, because over the page the drag goes to windows of the WebView2
+/// process, where Windows never asks the handler of the app.
+pub fn on_dropped_files(
+    controller: &ICoreWebView2Controller,
+    origin: &'static str,
+    on_paths: impl Fn(Vec<String>) + 'static,
+) -> windows::core::Result<()> {
+    let handler = WebMessageReceivedEventHandler::create(Box::new(move |_, args| {
+        if let Some(args) = args {
+            let paths = dropped_paths(&args, origin)?;
+            if !paths.is_empty() {
+                on_paths(paths);
+            }
+        }
+        Ok(())
+    }));
+    let mut token = 0;
+    unsafe {
+        controller
+            .CoreWebView2()?
+            .add_WebMessageReceived(&handler, &raw mut token)
+    }
+}
+
+/// The paths a message of the page carries, if it is the message of a drop and comes from the app itself.
+fn dropped_paths(
+    args: &ICoreWebView2WebMessageReceivedEventArgs,
+    origin: &str,
+) -> windows::core::Result<Vec<String>> {
+    let mut source = PWSTR::null();
+    let mut json = PWSTR::null();
+    unsafe {
+        args.Source(&raw mut source)?;
+        args.WebMessageAsJson(&raw mut json)?;
+    }
+    let source = take_pwstr(source);
+    let from_app = source == origin || source.starts_with(&format!("{origin}/"));
+    if !from_app || take_pwstr(json) != DROP_MESSAGE_JSON {
+        return Ok(Vec::new());
+    }
+    let objects = unsafe {
+        args.cast::<ICoreWebView2WebMessageReceivedEventArgs2>()?
+            .AdditionalObjects()?
+    };
+    let mut count = 0;
+    unsafe { objects.Count(&raw mut count)? };
+    let paths = (0..count)
+        .filter_map(|index| {
+            let file = unsafe { objects.GetValueAtIndex(index) }
+                .ok()?
+                .cast::<ICoreWebView2File>()
+                .ok()?;
+            let mut path = PWSTR::null();
+            unsafe { file.Path(&raw mut path) }.ok()?;
+            Some(take_pwstr(path))
+        })
+        .collect();
+    Ok(paths)
 }
 
 /// Ends the hash however the reading goes.
