@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.9.4] - 2026-12-10
+
+### Fixed
+
+- A file dragged onto the window opens again, in a new tab: over the page the cursor showed a stop sign, and over the title bar the file was taken and nothing opened. Over a book it opens too. A file MochiReader cannot open is named after the drop, with the formats it opens.
+
 ## [0.9.3] - 2026-12-10
 
 ### Added
