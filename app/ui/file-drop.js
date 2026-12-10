@@ -6,8 +6,8 @@
  * book the drag goes to the frame of its section, which a document watches with `watch`.
  */
 
-/** What the page posts with the files, and the app waits for (`native::on_dropped_files`). */
-export const DROP_MESSAGE = Object.freeze({ mochi: 'drop' });
+/** What the page posts with the files, and the app waits for (`native::on_dropped_files`). A string, see there. */
+export const DROP_MESSAGE = 'mochi:drop';
 
 const carriesFiles = (event) => Array.from(event.dataTransfer?.types ?? []).includes('Files');
 
@@ -53,6 +53,8 @@ export function listenFileDrops(doc, { onEnter, onLeave, onDrop }) {
     target.addEventListener('dragover', over, true);
     target.addEventListener('dragleave', leave, true);
     target.addEventListener('drop', drop, true);
+    // No mouse moves while a drag lasts: one that does means the drag ended where the page did not hear of it.
+    target.addEventListener('mousemove', end, true);
   };
   watch(doc);
   return { watch };

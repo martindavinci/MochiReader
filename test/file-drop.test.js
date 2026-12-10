@@ -78,12 +78,22 @@ test('the frame of a book counts as the same window', () => {
   assert.deepEqual(seen.slice(1), ['leave', ['drop', [{ name: 'a.md' }]]]);
 });
 
+test('a drag that ended without a word to the page goes at the first move of the mouse', () => {
+  const doc = page();
+  const { seen } = listen(doc);
+  drag(doc.querySelector('p'), 'dragenter');
+  doc.querySelector('p').dispatchEvent(new doc.defaultView.Event('mousemove', { bubbles: true }));
+  doc.querySelector('p').dispatchEvent(new doc.defaultView.Event('mousemove', { bubbles: true }));
+  assert.deepEqual(seen, ['enter', 'leave']);
+});
+
 test('the files go to WebView2 with the message the app waits for', () => {
   const posted = [];
   const files = [{ name: 'a.pdf' }];
   const win = { chrome: { webview: { postMessageWithAdditionalObjects: (message, objects) => posted.push([message, objects]) } } };
   postDroppedFiles(files, win);
-  assert.deepEqual(posted, [[{ mochi: 'drop' }, files]]);
-  assert.equal(JSON.stringify(DROP_MESSAGE), '{"mochi":"drop"}');
+  // The same string as `DROP_MESSAGE` of native.rs.
+  assert.deepEqual(posted, [['mochi:drop', files]]);
+  assert.equal(DROP_MESSAGE, 'mochi:drop');
   assert.doesNotThrow(() => postDroppedFiles(files, {}));
 });
