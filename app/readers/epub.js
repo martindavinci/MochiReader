@@ -25,7 +25,8 @@ const FIRST_SENTENCE = 0;
 const SPREAD_START = 'left';
 const COLUMN_COUNT = '1';
 // About 70 characters at the default size, like the text of a Markdown file.
-const COLUMN_WIDTH = '660px';
+const COLUMN_WIDTH_PX = 660;
+const columnWidth = (share) => `${Math.round(COLUMN_WIDTH_PX * share)}px`;
 // The paginator ignores a move while it turns a page, which takes it about 100 ms.
 const BUSY_RETRY_MS = 150;
 const BUSY_RETRIES = 10;
@@ -538,6 +539,8 @@ export function makeReader(view, { key, title, onInput = () => {}, place = null,
     onMove: (callback) => moveCallbacks.push(callback),
     onInput,
     setStyle: (css) => view.renderer.setStyles?.(css),
+    /** @param {number} share Of the usual width of the text. */
+    setWidth: (share) => view.renderer.setAttribute('max-inline-size', columnWidth(share)),
     nextSpeechSection: () => nextSpeechSection(view),
     prevSpeechSection: () => prevSpeechSection(view),
     speechStart: () => {
@@ -657,7 +660,8 @@ export function flowFor(choice, toc) {
  * @param {HTMLElement} host Takes the book in place of what it holds, once the book has a page to show.
  * @param {{flow: 'auto'|'paginated'|'scrolled', style: string, hash: () => Promise<string>,
  *   savedPosition: (key: string) => Promise<import('./reader.js').Position|null>, openExternal: (url: string) => void,
- *   unreadableSection: string, parser?: object, serializer?: object}} opts
+ *   unreadableSection: string, width?: number, parser?: object, serializer?: object}} opts `width` is a share of the
+ *   usual width of the text.
  * @param {() => Promise<{makeBook: (file: File) => Promise<object>}>} [loadFoliate]
  * @returns {Promise<import('./reader.js').Reader>}
  */
@@ -679,7 +683,7 @@ export async function openEpub(url, host, opts, loadFoliate = importFoliate) {
     await view.open(book);
     view.renderer.setAttribute('flow', flowFor(opts.flow, book.toc));
     view.renderer.setAttribute('max-column-count', COLUMN_COUNT);
-    view.renderer.setAttribute('max-inline-size', COLUMN_WIDTH);
+    view.renderer.setAttribute('max-inline-size', columnWidth(opts.width ?? 1));
     view.renderer.setStyles?.(opts.style);
     const key = await epubKey(book.metadata, opts.hash, book.sections.length);
     const saved = await opts.savedPosition(key);

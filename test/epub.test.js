@@ -993,6 +993,19 @@ test('the renderer takes the view asked for and one column', async (t) => {
   assert.match(view.renderer.attributes.get('max-inline-size'), /^\d+px$/);
 });
 
+test('the text of a book runs at the share of its usual width asked for, at the start and later', async (t) => {
+  t.after(stubFetch(okFile()));
+  const width = (view) => parseFloat(view.renderer.attributes.get('max-inline-size'));
+  const usual = fakeFoliate();
+  await openEpub('u', usual.host, openOptions(), usual.foliate);
+  t.after(stubFetch(okFile()));
+  const wide = fakeFoliate();
+  const reader = await openEpub('u', wide.host, openOptions({ width: 2 }), wide.foliate);
+  assert.equal(width(wide.view), 2 * width(usual.view));
+  reader.setWidth(1.5);
+  assert.equal(width(wide.view), 1.5 * width(usual.view));
+});
+
 /** A view whose renderer can say where a place is. Enough of foliate for the place being read. */
 function speakingView({ scrolled = false } = {}) {
   const view = new FakeView();
