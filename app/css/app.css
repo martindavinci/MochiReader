@@ -38,7 +38,7 @@
   --font-book: "Sitka Text", Sitka, Cambria, Georgia, serif;
   --font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
   --ui-xs: 12px; --ui-s: 13px; --ui-m: 14px; --ui-l: 15px; --ui-xl: 19px; --ui-2xl: 26px;
-  --measure: 68ch;
+  --measure: calc(68ch * var(--width-scale, 1));
 
   /* Space, radius, motion. */
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 32px; --space-7: 48px;

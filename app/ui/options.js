@@ -6,6 +6,7 @@ import { panelHead } from './panel-parts.js';
 
 const THEME_ATTRIBUTE = 'data-theme';
 const TEXT_SIZE_VARIABLE = '--text-size';
+const WIDTH_SCALE_VARIABLE = '--width-scale';
 const SYSTEM = 'system';
 const VOICE_OPTIONS_CLASS = 'voice-options';
 /** Where the list of translation models goes, drawn by `translation-models.js`. */
@@ -20,6 +21,9 @@ const DEFAULT_TEXT_SIZE = 18;
 
 /** Not translated: it is the same notice as the one at the top of `licenses.txt`. */
 export const COPYRIGHT_NOTICE = 'Copyright (C) 2026 Martin DaVinci';
+
+/** How wide the text runs, as a share of the usual width of a document or a book. */
+const TEXT_WIDTH_SCALES = { normal: 1, wide: 1.3, widest: 1.7 };
 
 /** Text sizes in pixels: `Ctrl +` and `Ctrl −` go along this list, and the options offer it. */
 export const TEXT_SIZES = [13, 14, 15, 16, 17, 18, 20, 22, 24, 26, 28, 32];
@@ -45,6 +49,16 @@ const FIELDS = [
     group: 'options.groupAppearance',
     fallback: DEFAULT_TEXT_SIZE,
     choices: TEXT_SIZES.map((size) => plain(size, String(size))),
+  },
+  {
+    name: 'textWidth',
+    label: 'options.textWidth',
+    group: 'options.groupAppearance',
+    choices: [
+      keyed('normal', 'options.widthNormal'),
+      keyed('wide', 'options.widthWide'),
+      keyed('widest', 'options.widthWidest'),
+    ],
   },
   {
     name: 'epubView',
@@ -129,7 +143,7 @@ const FIELDS = [
 
 /**
  * @param {Record<string, *>} saved The options as the state keeps them.
- * @returns {{theme: string, textSize: number, sourceMode: string, speechWords: string, voiceSound: string, epubView: string,
+ * @returns {{theme: string, textSize: number, textWidth: string, sourceMode: string, speechWords: string, voiceSound: string, epubView: string,
  *   language: string}}
  *   Each one the saved value if the app knows it, or its default.
  */
@@ -151,11 +165,20 @@ export function nextTextSize(size, delta) {
   return TEXT_SIZES[TEXT_SIZES.indexOf(size) + delta] ?? size;
 }
 
-/** Theme and text size, which the style sheet takes from the root of the page. */
-export function applyOptions({ theme, textSize }, root) {
+/**
+ * @param {{textWidth: string}} options
+ * @returns {number} The share of the usual width the text runs across.
+ */
+export function textWidthScale({ textWidth }) {
+  return TEXT_WIDTH_SCALES[textWidth] ?? 1;
+}
+
+/** Theme, text size and width, which the style sheet takes from the root of the page. */
+export function applyOptions({ theme, textSize, textWidth }, root) {
   if (theme === SYSTEM) root.removeAttribute(THEME_ATTRIBUTE);
   else root.setAttribute(THEME_ATTRIBUTE, theme);
   root.style.setProperty(TEXT_SIZE_VARIABLE, `${textSize}px`);
+  root.style.setProperty(WIDTH_SCALE_VARIABLE, String(textWidthScale({ textWidth })));
 }
 
 /**

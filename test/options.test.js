@@ -15,6 +15,7 @@ import {
   readOptions,
   renderOptions,
   TEXT_SIZES,
+  textWidthScale,
   translationTargetOf,
 } from '../app/ui/options.js';
 
@@ -74,7 +75,7 @@ test('the language to translate into follows the interface, in the names the mod
 test('saved options come back', () => {
   const saved = {
     theme: 'dark', textSize: 22, sourceMode: 'name', speechWords: 'off', voiceSound: 'warm', epubView: 'scrolled', language: 'it',
-    translationLayout: 'interleaved', translationTarget: 'de',
+    translationLayout: 'interleaved', translationTarget: 'de', textWidth: 'wide',
   };
   assert.deepEqual(readOptions(saved), saved);
 });
@@ -111,6 +112,16 @@ test('the text size goes in the variable the style sheet reads', () => {
   assert.equal(root.style.getPropertyValue('--text-size'), '22px');
 });
 
+test('the text runs at its usual width unless a wider one is chosen, which the style sheet reads', () => {
+  assert.equal(DEFAULT_OPTIONS.textWidth, 'normal');
+  assert.equal(textWidthScale(DEFAULT_OPTIONS), 1);
+  assert.ok(textWidthScale({ textWidth: 'wide' }) > 1);
+  assert.ok(textWidthScale({ textWidth: 'widest' }) > textWidthScale({ textWidth: 'wide' }));
+  const { root } = page();
+  applyOptions({ ...DEFAULT_OPTIONS, textWidth: 'widest' }, root);
+  assert.equal(root.style.getPropertyValue('--width-scale'), String(textWidthScale({ textWidth: 'widest' })));
+});
+
 test('the interface language is the chosen one, or the one of the system', () => {
   assert.equal(interfaceLang({ language: 'it' }, 'en-US'), 'it');
   assert.equal(interfaceLang({ language: 'en' }, 'it-IT'), 'en');
@@ -127,6 +138,7 @@ test('the panel offers what the plan lists, in order, each showing its current v
   assert.deepEqual(radioValues(host, 'theme'), ['system', 'light', 'dark']);
   assert.deepEqual(radioValues(host, 'sourceMode'), ['skip', 'name']);
   assert.deepEqual(radioValues(host, 'epubView'), ['auto', 'paginated', 'scrolled']);
+  assert.deepEqual(radioValues(host, 'textWidth'), ['normal', 'wide', 'widest']);
   assert.deepEqual(values(host.querySelector('select[name="language"]')), ['system', 'en', 'it', 'de', 'es', 'fr', 'pt-BR', 'ja', 'ko', 'zh-CN']);
   assert.equal(selected(host.querySelector('select[name="language"]')), 'it');
   for (const name of ['theme', 'sourceMode', 'epubView']) assert.equal(checked(host, name), options[name], name);

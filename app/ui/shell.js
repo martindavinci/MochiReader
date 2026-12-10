@@ -11,7 +11,7 @@ import { renderHome, mascot } from './home.js';
 import { icon } from './icons.js';
 import {
   applyOptions, focusedOption, focusOption, interfaceLang, nextTextSize, readOptions, renderOptions, renderVoiceOptions,
-  TRANSLATION_MODELS_CLASS, translationTargetOf,
+  TRANSLATION_MODELS_CLASS, textWidthScale, translationTargetOf,
 } from './options.js';
 import { createClickShield, createPanels, createRowGuard, keepFocus, renderBookmarks, renderDocumentBookmarks, renderLicenses, renderShortcuts, renderTabList, renderToc, renderVoiceHelp } from './panels.js';
 import { renderRecents } from './recents.js';
@@ -451,6 +451,16 @@ const openBooks = () => [...entries.values()].filter(({ kind, reader }) => isBoo
 
 const currentBookStyle = () => bookStyle(options, matchMedia(DARK_SYSTEM_THEME).matches);
 
+/** The width of a book's text, as a share of the usual one: twice as wide while its translation stands beside it. */
+const bookWidth = (reader) => {
+  const besideIt = options.translationLayout === 'columns' && Boolean(reader?.translation?.main());
+  return textWidthScale(options) * (besideIt ? 2 : 1);
+};
+
+function widenBooks() {
+  openBooks().forEach(({ reader }) => reader.setWidth?.(bookWidth(reader)));
+}
+
 function styleBooks() {
   const books = openBooks();
   if (books.length === 0) return;
@@ -568,6 +578,7 @@ async function showBook(doc, host, savedPosition) {
   return openEpub(doc.fileUrl, host, {
     flow: options.epubView,
     style: currentBookStyle(),
+    width: bookWidth(null),
     hash,
     savedPosition,
     openExternal: (url) => invoke('open_external', { url }),
@@ -733,6 +744,7 @@ function adoptBook(doc, entry, reader) {
   entry.status = STATUS_OK;
   entry.restored = true;
   invoke('state_move_bookmarks', { key: entry.key, path: entry.path }).then(showBookmarkCount);
+  reader.translation?.onChange(() => reader.setWidth?.(bookWidth(reader)));
   reader.translation?.restore().catch((error) => console.warn(error));
   dressBook(entry, reader);
   if (activeEntry() === entry && !panels.current()) focusText();
@@ -1160,22 +1172,32 @@ async function useLanguage(next) {
   useOptions(next);
 }
 
-/** The text changes length with its size: each tab stays where it was reading. */
-function setTextSize(size) {
+/** The text changes length with its size and width: each tab stays where it was reading. */
+function keepingPlaces(change) {
   const places = [...entries.values()]
     .filter((entry) => entry.reader && entry.restored && !holdsItsPlace(entry))
     .map(({ reader }) => ({ reader, place: reader.position() }));
-  useOptions({ ...options, textSize: size });
+  change();
   places.forEach(({ reader, place }) => reader.goTo(place));
+}
+
+function setTextSize(size) {
+  keepingPlaces(() => useOptions({ ...options, textSize: size }));
 }
 
 async function changeOption(name, value) {
   if (name === 'textSize') setTextSize(value);
-  else if (name === 'language') await useLanguage({ ...options, [name]: value });
+  else if (name === 'textWidth') {
+    keepingPlaces(() => {
+      useOptions({ ...options, [name]: value });
+      widenBooks();
+    });
+  } else if (name === 'language') await useLanguage({ ...options, [name]: value });
   else useOptions({ ...options, [name]: value });
   invoke('state_set_option', { name, value });
   if (name === 'epubView') openBooks().forEach(({ reader }) => reader.setFlow(value));
   if (name === 'translationLayout') openBooks().forEach(({ reader }) => reader.translation?.setLayout(value));
+  if (name === 'translationLayout') widenBooks();
   if (name === 'voiceSound') {
     speech?.soundChanged();
     soundSample?.resound();
