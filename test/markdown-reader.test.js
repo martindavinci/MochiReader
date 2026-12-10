@@ -813,3 +813,27 @@ test('the blocks of the bookmarks are marked, and only those', async () => {
   await reader.showBookmarks([]);
   assert.deepEqual(marked(), [false, false, false, false]);
 });
+
+test('a document reads in the language of its translation while that is the main one, and closes it with itself', async () => {
+  const { reader } = setup({ lang: 'en' });
+  assert.equal(reader.lang, 'en');
+  assert.equal(reader.translation, null);
+  const source = reader.translationSource();
+  assert.equal(source.lang, 'en');
+  assert.equal(source.article.tagName, 'ARTICLE');
+  let main = null;
+  let closed = 0;
+  const translation = { available: true, lang: () => (main === 'translated' ? 'it' : null), close: () => { closed += 1; } };
+  reader.setTranslation(translation);
+  assert.equal(reader.translation, translation);
+  main = 'translated';
+  assert.equal(reader.lang, 'it');
+  reader.destroy();
+  assert.equal(closed, 1);
+});
+
+test('a document its translation cannot handle offers none', () => {
+  const { reader } = setup();
+  reader.setTranslation({ available: false, lang: () => null, close() {} });
+  assert.equal(reader.translation, null);
+});

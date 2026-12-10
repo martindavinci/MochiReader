@@ -761,7 +761,41 @@ async function mountBook(doc, id, entry, savedPosition) {
   adoptBook(doc, entry, reader);
 }
 
+/**
+ * A document gets Originale | Tradotto like a book, once what translates it is loaded. Its translation is kept under the
+ * text it was made from, and the language chosen under the document.
+ */
+async function translateDocument(doc, entry, reader) {
+  try {
+    const [{ createDocumentTranslation, fingerprint }, { createEngine }, { mountDocumentChrome }] = await Promise.all([
+      import('../translate/document-translation.js'),
+      import('../translate/engine.js'),
+      import('./document-chrome.js'),
+    ]);
+    if (entry.reader !== reader || !entry.key) return;
+    reader.setTranslation(createDocumentTranslation({
+      ...reader.translationSource(),
+      key: entry.key,
+      cacheKey: `${entry.key}#${fingerprint(doc.rendered.html)}`,
+      target: translationTargetOf(options, getLang()),
+      layout: options.translationLayout,
+      invoke,
+      makeEngine: () => createEngine({ invoke }),
+    }));
+    const { translation } = reader;
+    if (!translation) return;
+    entry.chrome?.destroy();
+    entry.chrome = mountDocumentChrome(entry.pane, translation, { onTranslate: (main) => chooseBookLanguage(entry, main) });
+    await translation.restore();
+  } catch (error) {
+    // The document can be read without it.
+    console.warn(error);
+  }
+}
+
 function mountMarkdown(doc, entry) {
+  entry.chrome?.destroy();
+  entry.chrome = null;
   entry.reader = openMarkdown(doc, entry.pane);
   entry.reader.onInput((event) => {
     if (event.type === CONTEXT_MENU) {
@@ -784,6 +818,8 @@ function mountMarkdown(doc, entry) {
       text: t('empty.text', { name: doc.name }),
       actions: [closeTabAction(entry)],
     }));
+  } else {
+    translateDocument(doc, entry, entry.reader);
   }
 }
 
@@ -1196,7 +1232,7 @@ async function changeOption(name, value) {
   else useOptions({ ...options, [name]: value });
   invoke('state_set_option', { name, value });
   if (name === 'epubView') openBooks().forEach(({ reader }) => reader.setFlow(value));
-  if (name === 'translationLayout') openBooks().forEach(({ reader }) => reader.translation?.setLayout(value));
+  if (name === 'translationLayout') entries.forEach(({ reader }) => reader?.translation?.setLayout(value));
   if (name === 'translationLayout') widenBooks();
   if (name === 'voiceSound') {
     speech?.soundChanged();

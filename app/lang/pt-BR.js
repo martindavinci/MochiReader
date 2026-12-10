@@ -145,7 +145,7 @@ export default {
   'options.epubAuto': 'Automática',
   'options.epubPaginated': 'Páginas',
   'options.epubScrolled': 'Rolagem',
-  'options.translationLayout': 'Livros traduzidos',
+  'options.translationLayout': 'Textos traduzidos',
   'options.layoutSingle': 'Um idioma',
   'options.layoutColumns': 'Colunas',
   'options.layoutInterleaved': 'Alternado',

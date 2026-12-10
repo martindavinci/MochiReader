@@ -4,6 +4,7 @@ import { t } from '../core/i18n.js';
 import { icon, named } from './icons.js';
 import { elementIn } from './panel-parts.js';
 import { statePage } from './states.js';
+import { downloadOffer, translateSwitch } from './translate-switch.js';
 
 const BOOK = 'foliate-view, .book-stage';
 
@@ -36,42 +37,9 @@ export function mountBookChrome(pane, reader, { title, onChapter, onTranslate = 
 
   // Originale | Tradotto: which language is shown first and read aloud. Only where the book can be translated.
   const { translation } = reader;
-  const status = element('span', 'book-translate-status');
-  status.hidden = true;
-  let statusByHand = null;
-  const showProgress = () => {
-    const progress = translation?.progress();
-    const text = statusByHand
-      ?? (progress && progress.done < progress.total ? t('translate.progress', progress) : null);
-    status.hidden = !text;
-    status.textContent = text ?? '';
-  };
-  if (translation) {
-    const switcher = element('div', 'book-translate');
-    switcher.setAttribute('role', 'group');
-    switcher.setAttribute('aria-label', t('translate.switch'));
-    const choices = ['original', 'translated'].map((main) => {
-      const button = element('button', 'book-translate-choice', t(`translate.${main}`));
-      button.addEventListener('mousedown', (event) => event.preventDefault());
-      button.addEventListener('click', () => {
-        if ((translation.main() ?? 'original') !== main) onTranslate(main);
-      });
-      return { main, button };
-    });
-    const pressed = () => choices.forEach(({ main, button }) => {
-      button.setAttribute('aria-pressed', String((translation.main() ?? 'original') === main));
-    });
-    switcher.append(...choices.map(({ button }) => button));
-    head.append(switcher, status);
-    pressed();
-    translation.onChange(() => {
-      pressed();
-      showProgress();
-    });
-    translation.onProgress(showProgress);
-  }
-  const offer = element('div', 'book-offer');
-  offer.hidden = true;
+  const controls = translation ? translateSwitch(element, translation, onTranslate) : null;
+  if (controls) head.append(controls.switcher, controls.status);
+  const offer = downloadOffer(pane, 'book-offer');
   const prev = turn('prev', 'back', t('book.prevPage'), '←', () => reader.goLeft());
   const next = turn('next', 'forward', t('book.nextPage'), '→', () => reader.goRight());
   const bar = element('div', 'book-progress');
@@ -102,7 +70,7 @@ export function mountBookChrome(pane, reader, { title, onChapter, onTranslate = 
   }));
 
   pane.querySelector(BOOK).before(head);
-  pane.append(prev, next, foot, damaged, offer);
+  pane.append(prev, next, foot, damaged, offer.box);
 
   let chapterShown = null;
   const draw = () => {
@@ -134,32 +102,16 @@ export function mountBookChrome(pane, reader, { title, onChapter, onTranslate = 
 
   reader.onProgress(draw);
   draw();
-  showProgress();
+  controls?.showProgress();
   return {
     destroy() {
-      [head, prev, next, foot, damaged, offer].forEach((part) => part.remove());
+      [head, prev, next, foot, damaged, offer.box].forEach((part) => part.remove());
     },
     /** Asks once whether to download the models a translation needs. */
-    offerDownload({ text, onAccept }) {
-      const close = () => {
-        offer.hidden = true;
-        offer.replaceChildren();
-      };
-      offer.replaceChildren(statePage(pane, {
-        glyph: 'down',
-        title: t('translate.offerTitle'),
-        text,
-        actions: [
-          { label: t('translate.later'), run: close },
-          { label: t('translate.get'), primary: true, run: () => { close(); onAccept(); } },
-        ],
-      }));
-      offer.hidden = false;
-    },
+    offerDownload: offer.show,
     /** A status of the shell's own, a download for instance, in place of the progress; null gives it back. */
     showStatus(text) {
-      statusByHand = text;
-      showProgress();
+      controls?.showStatus(text);
     },
   };
 }

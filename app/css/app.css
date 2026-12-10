@@ -295,6 +295,16 @@ article:empty { display: none; }
   scroll-padding-top: var(--file-notice-height);
 }
 
+/* Originale | Tradotto over a document: in the top corner, with no height, so the places in the text do not move. */
+.doc-translate-bar { position: sticky; top: 0; z-index: 1; height: 0; display: flex; justify-content: flex-end; pointer-events: none; }
+.pane:has(> .file-notice) > .doc-translate-bar { top: var(--file-notice-height); }
+.doc-translate { display: flex; align-items: center; gap: var(--space-2); height: fit-content; margin: var(--space-2) var(--space-3); pointer-events: auto; color: var(--muted); font: 12px/1 var(--font-ui-s); }
+.doc-translate .book-translate-status { padding: 4px 6px; border-radius: var(--radius-s); background: var(--bg); white-space: nowrap; }
+/* The pane contains its layout, so this covers the pane and not the window. */
+.doc-offer { position: fixed; inset: 0; z-index: 2; overflow: auto; background: var(--bg); }
+/* A translation beside the text needs room for both. */
+article[data-mochi-layout="columns"]:has([data-mochi-tr]) { max-width: calc(var(--measure) * 2); }
+
 /* The page with no file open: its head, then a welcome or the recent files. */
 .home-head { display: flex; flex: none; align-items: center; justify-content: space-between; height: 48px; padding: 0 var(--space-3) 0 var(--space-4); }
 .home-brand { display: flex; align-items: center; gap: var(--space-2); font: 600 14px/1 var(--font-ui-s); }

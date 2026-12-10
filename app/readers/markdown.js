@@ -144,6 +144,8 @@ export function openMarkdown(doc, host) {
   // Where goTo went stays the position until the reader moves away. Images load after the text and push it down, and
   // a block near the end cannot reach the top at all: what is on screen says nothing about the point being held.
   let held = null;
+  // Set by the shell once the module is loaded: app/translate/document-translation.js.
+  let translation = null;
   let heldLayout = null;
   let heldSentence = FIRST_SENTENCE;
   // The sentence the voice is on. While it reads this is the position, wherever the reader has scrolled to.
@@ -231,7 +233,22 @@ export function openMarkdown(doc, host) {
 
   return {
     kind: 'markdown',
-    lang: lang ?? null,
+    /** The language the voice reads: the translation's when it is the main one. */
+    get lang() {
+      return translation?.lang() ?? lang ?? null;
+    },
+    /** null until a translation is set, or when the document cannot be translated. */
+    get translation() {
+      return translation?.available ? translation : null;
+    },
+    /** What a translation of the document needs of it. */
+    translationSource: () => ({ article, filled, currentBlock, lang: lang ?? null }),
+    setTranslation: (made) => {
+      translation?.close();
+      translation = made;
+    },
+    /** Resolves when the voice can read from the place on screen in the main language. */
+    speechReady: async () => translation?.speechReady(),
     toc: () => headings.map(({ text, line, level }) => ({
       label: text,
       level,
@@ -315,6 +332,7 @@ export function openMarkdown(doc, host) {
     moveSection: (delta) => step(headingBlocks, delta),
     destroy: () => {
       destroyed = true;
+      translation?.close();
       letGo();
       notifyMove.cancel();
       host.removeEventListener('scroll', notifyMove);
