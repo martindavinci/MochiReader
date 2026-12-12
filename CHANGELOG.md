@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.9.5] - 2026-12-12
+
+### Added
+
+- Reading aloud can stop at the end of a chapter: an option, off unless turned on. The voice pauses at the start of the next chapter, and Resume goes on from there. The chapters are those of the contents of a book, or the main headings of a document.
+- At the foot of a book, Previous chapter goes to the end of the chapter before. A voice reading the book goes there too.
+- Ctrl+V on the home page, or in the panel of the recent files, adds the copied text to the list as a document of its own: Markdown if it is written in it, plain text otherwise. The files are kept in the `pasted` folder, beside the settings.
+
+### Fixed
+
+- The text follows the voice again after a scroll when the voice is sent somewhere by hand (Read aloud from here, a click on a sentence, the arrows) and when a book goes on to its next chapter: it stayed where it was until Back to the sentence was pressed.
+- Going to the next chapter from the foot of a book while the voice reads starts from the top of that chapter.
+
 ## [0.9.4] - 2026-12-10
 
 ### Fixed
