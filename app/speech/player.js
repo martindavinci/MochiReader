@@ -16,8 +16,11 @@
  * Callbacks:
  *   onSentence({block, sentence}, sentence)  a sentence starts, or the position moved while silent
  *   onWord({block, sentence}, {start, end}|null)  a word of it is said; null when no word is
- *   onState(state)                           'idle'|'playing'|'paused'|'ended'
+ *   onState(state, {readThrough}?)           'idle'|'playing'|'paused'|'ended'; `readThrough` when the voice itself got
+ *                                            to the end, and not a move past it
  *   onError(code)                            ERROR_ENGINE or ERROR_NOTHING_TO_READ
+ *   pausesBefore({block, sentence})          asked when the voice goes from a block to the next one by itself: true parks
+ *                                            the reading there
  * A callback that throws is logged: it stops neither the reading nor whoever moved the position.
  *
  * Players can share an engine. It says one thing at a time, so a player that starts first stops the one
@@ -93,6 +96,7 @@ export class SpeechPlayer {
   #onWord;
   #onState;
   #onError;
+  #pausesBefore;
   #blocks = [];
   #position = { block: 0, sentence: 0 };
   #state = 'idle';
@@ -113,13 +117,16 @@ export class SpeechPlayer {
    */
   #upcoming = null;
 
-  constructor({ engine, sleep = defaultSleep, onSentence = noop, onWord = null, onState = noop, onError = noop }) {
+  constructor({
+    engine, sleep = defaultSleep, onSentence = noop, onWord = null, onState = noop, onError = noop, pausesBefore = () => false,
+  }) {
     this.#engine = engine;
     this.#sleep = sleep;
     this.#onSentence = onSentence;
     this.#onWord = onWord;
     this.#onState = onState;
     this.#onError = onError;
+    this.#pausesBefore = pausesBefore;
   }
 
   get state() {
@@ -276,11 +283,11 @@ export class SpeechPlayer {
     }
   }
 
-  #setState(state) {
+  #setState(state, ...detail) {
     if (state === this.#state) return;
     this.#state = state;
     if (state !== 'playing' && readers.get(this.#engine) === this) readers.delete(this.#engine);
-    this.#guarded(this.#onState, state);
+    this.#guarded(this.#onState, state, ...detail);
   }
 
   #hasText() {
@@ -350,9 +357,10 @@ export class SpeechPlayer {
 
   #guarded(call, ...args) {
     try {
-      call(...args);
+      return call(...args);
     } catch (error) {
       console.error(error);
+      return undefined;
     }
   }
 
@@ -417,7 +425,13 @@ export class SpeechPlayer {
       const next = this.#sentenceAfter();
       if (!next) {
         this.#cancelRun();
-        this.#setState('ended');
+        this.#setState('ended', { readThrough: true });
+        return;
+      }
+      if (next.block !== block && this.#guarded(this.#pausesBefore, { ...next })) {
+        // As a pause in the gap before that block: what was heard is not repeated.
+        this.#upcoming = next;
+        this.#halt('paused');
         return;
       }
       const pause = next.block === block ? 0 : pauseAfter(this.#blocks[block]);

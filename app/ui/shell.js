@@ -72,6 +72,8 @@ const BACK = -1;
 const PAGE_ACTIONS = new Set(['scroll.page']);
 // What a focused button or list answers to itself, and so must not also act on the text behind it.
 const CONTROLS = 'button, select, input, #panel';
+// Where a paste is for the field, and not for the list of the recent files.
+const TEXT_FIELDS = 'input, textarea, [contenteditable]';
 const CONTROL_KEYS = new Set([' ', '+', '-', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
 const MEDIA_KEY_PREFIX = 'Media';
 const LINK_SELECTOR = 'a[href]';
@@ -501,6 +503,7 @@ function loadSpeech() {
       },
       onReading: () => drawTabBar(),
       wordsOn: () => options.speechWords !== 'off',
+      stopsAtChapter: () => options.chapterStop === 'on',
       soundOf: () => options.voiceSound,
     });
     return speech;
@@ -623,6 +626,13 @@ async function openBook(doc, id, entry, savedPosition) {
   }
 }
 
+/** To the end of the chapter before, and the voice there too if it is reading this book. */
+async function goToPrevEnd(entry) {
+  const move = () => entry.reader.goToPrevEnd();
+  if (speech) await speech.moveReader(entry, move);
+  else await move();
+}
+
 /** The head, the arrows and the foot, around the frame of a book. Nothing here waits for them. */
 async function dressBook(entry, reader) {
   try {
@@ -635,6 +645,7 @@ async function dressBook(entry, reader) {
         if (entry.restored) invoke('state_recent_progress', { path: entry.path, chapter, chapters });
       },
       onTranslate: (main) => chooseBookLanguage(entry, main),
+      onPrevEnd: () => goToPrevEnd(entry),
     });
   } catch (error) {
     // The book can be read without them.
@@ -1634,6 +1645,34 @@ async function addBookmarkAt(entry, doc, x, y) {
   else await toggleBookmark();
 }
 
+/**
+ * A text pasted while the recent files are on screen, on the home page or in their panel, becomes a file and the first
+ * of them. With a document in front a paste does nothing.
+ */
+async function onPaste(event) {
+  if (event.target?.closest?.(TEXT_FIELDS)) return;
+  if (tabs.active() && panels.current() !== PANEL_RECENTS) return;
+  event.preventDefault();
+  // Only now: the clipboard closes with the event.
+  const copied = event.clipboardData?.getData('text/plain') ?? '';
+  if (!copied.trim()) {
+    showToast(t('paste.noText'));
+    return;
+  }
+  try {
+    const { pastedFile } = await import('../core/pasted.js');
+    const file = pastedFile(copied, t('paste.untitled'));
+    const path = await invoke('keep_pasted_text', file);
+    const name = fileName(path);
+    await invoke('state_touch_recent', { path, kind: file.markdown ? 'markdown' : 'txt', title: name });
+    await redrawRecents();
+    showToast(t('paste.added', { name }), { glyph: 'check', action: { label: t('paste.open'), run: () => openPath(path) } });
+  } catch (error) {
+    console.warn(error);
+    showToast(t('paste.failed'), { glyph: 'alert' });
+  }
+}
+
 async function pickFiles() {
   const paths = await openDialog({
     title: t('dialog.open'),
@@ -1809,6 +1848,7 @@ function listenAfterFirstPaint() {
   document.addEventListener('mousedown', () => {
     lastInputWasKey = false;
   }, { capture: true });
+  document.addEventListener('paste', onPaste);
   getCurrentWindow().onFocusChanged(onWindowFocus);
   listen('app-closing', onAppClosing);
   listen(DOWNLOAD_EVENT, ({ payload }) => onDownload(payload));

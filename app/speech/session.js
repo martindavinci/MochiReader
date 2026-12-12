@@ -4,6 +4,7 @@ import { getLang, t } from '../core/i18n.js';
 import { AudioEngine } from './engine-audio.js';
 import { engineOf, isDownloaded, listVoices, RoutedEngine } from './engine-router.js';
 import { barVoices, usableVoice } from './voice-lists.js';
+import { sectionStartsChapter, startsChapter } from './chapters.js';
 import { closestVoice, languageName, WebSpeechEngine } from './engine-web.js';
 import { extractBlocks } from './extract.js';
 import { createHighlighter, HIGHLIGHT_NAME, WORD_HIGHLIGHT_NAME } from './highlight.js';
@@ -87,6 +88,8 @@ class SpeechSession {
   #listVoices;
   /** Whether the word being said is marked, as the options say now. */
   #wordsOn;
+  /** Whether the reading stops at the end of a chapter, as the options say now. */
+  #stopsAtChapter;
 
   constructor({
     engine = null,
@@ -105,11 +108,13 @@ class SpeechSession {
     sourceMode,
     edgeOn = () => false,
     wordsOn = () => true,
+    stopsAtChapter = () => false,
     soundOf = () => 'natural',
     everywhere = () => [],
   }) {
     this.#everywhere = everywhere;
     this.#wordsOn = wordsOn;
+    this.#stopsAtChapter = stopsAtChapter;
     const web = new WebSpeechEngine();
     this.#engine = engine ?? new RoutedEngine({ web, audio: new AudioEngine({ invoke, sound: soundOf }) });
     this.#listVoices = engine ? () => engine.voices() : () => listVoices({ web, invoke, edgeOn: edgeOn() });
@@ -128,7 +133,8 @@ class SpeechSession {
       sleep,
       onSentence: (at, sentence) => this.#onSentence(at, sentence),
       onWord: (at, word) => this.#onWord(at, word),
-      onState: (state) => this.#onState(state),
+      onState: (state, detail) => this.#onState(state, detail),
+      pausesBefore: (place) => this.#stopsAtChapter() && this.#startsChapter(place),
       onError: (code) => this.#onError(code),
     });
     this.#media = makeMedia({ onPress: (action) => this.command(action) });
@@ -171,7 +177,7 @@ class SpeechSession {
   async readFrom(entry, point) {
     if (!entry?.reader) return;
     const from = point && { ...point, exact: true };
-    if (this.#entry === entry && !this.#switching) this.#player.jumpTo(placeFor(this.#blocks, from));
+    if (this.#entry === entry && !this.#switching) this.#moveVoice(() => this.#player.jumpTo(placeFor(this.#blocks, from)));
     else await this.#begin(entry, from);
   }
 
@@ -201,12 +207,12 @@ class SpeechSession {
     const commands = {
       'speech.toggle': () => (player.state === STATE_PLAYING ? player.pause() : player.resume()),
       'speech.stop': () => this.stop(),
-      'speech.nextSentence': () => player.nextSentence(),
-      'speech.prevSentence': () => player.prevSentence(),
-      'speech.nextBlock': () => player.nextBlock(),
-      'speech.prevBlock': () => player.prevBlock(),
-      'speech.nextSection': () => player.nextSection(),
-      'speech.prevSection': () => this.#prevSection(),
+      'speech.nextSentence': () => this.#moveVoice(() => player.nextSentence()),
+      'speech.prevSentence': () => this.#moveVoice(() => player.prevSentence()),
+      'speech.nextBlock': () => this.#moveVoice(() => player.nextBlock()),
+      'speech.prevBlock': () => this.#moveVoice(() => player.prevBlock()),
+      'speech.nextSection': () => this.#moveVoice(() => player.nextSection()),
+      'speech.prevSection': () => this.#moveVoice(() => this.#prevSection()),
       'speech.faster': () => this.#setRate(nextRate(player.rate, player.rates)),
       'speech.slower': () => this.#setRate(prevRate(player.rate, player.rates)),
       'speech.follow': () => this.#follow(),
@@ -228,7 +234,7 @@ class SpeechSession {
     if (doc.getSelection?.()?.isCollapsed === false) return;
     const caret = caretAt(doc, event.clientX, event.clientY);
     const place = caret && sentenceAt(this.#blocks, caret.node, caret.offset);
-    if (place) this.#player.jumpTo(place);
+    if (place) this.#moveVoice(() => this.#player.jumpTo(place));
   }
 
   tabClosed(entry) {
@@ -252,6 +258,19 @@ class SpeechSession {
    */
   async readerMoved(entry) {
     if (this.#entry === entry) await this.#readHere();
+  }
+
+  /** Takes the reader of the tab somewhere with `move`, and the voice there with it if it is reading that tab. */
+  async moveReader(entry, move) {
+    if (this.#entry !== entry) {
+      await move();
+      return;
+    }
+    // The section on its way says so when it loads, before it is at its place: the voice waits for the move to end.
+    const run = ++this.#run;
+    this.#switching = true;
+    await this.#moved(move);
+    if (run === this.#run) await this.#readHere();
   }
 
   /** The default voice of a language was chosen. A tab that chose its own keeps it. */
@@ -360,8 +379,11 @@ class SpeechSession {
     return run === this.#run;
   }
 
-  /** Puts the sections on screen through the player, from the first with something to read, and starts or parks. */
-  async #loadSection(run, from, { silent = false, sameLanguage = false } = {}) {
+  /**
+   * Puts the sections on screen through the player, from the first with something to read, and starts or parks.
+   * `parks` is asked once the text is there.
+   */
+  async #loadSection(run, from, { silent = false, sameLanguage = false, parks = () => false } = {}) {
     const { reader } = this.#entry;
     let found = await this.#extract(reader, run);
     while (found && found.blocks.length === 0) {
@@ -379,7 +401,7 @@ class SpeechSession {
     this.#blocks = blocks;
     this.#player.load(blocks, placeFor(blocks, from));
     this.#switching = false;
-    if (silent) this.#player.park();
+    if (silent || parks()) this.#player.park();
     else this.#player.play();
   }
 
@@ -493,17 +515,36 @@ class SpeechSession {
     await this.#loadSection(run, from, { silent, sameLanguage: true });
   }
 
-  async #nextSection() {
+  /** @returns {import('./chapters.js').ChapterPlace|null} Where a place is in the contents of a book, if it has them. */
+  #chapterOf({ block, sentence }) {
+    const range = sentenceRange(this.#blocks[block].sentences[sentence]);
+    return (range && this.#entry.reader.chapterAt?.(range)) ?? null;
+  }
+
+  #startsChapter(next) {
+    return startsChapter(this.#blocks, next.block, { from: this.#chapterOf(this.#player.current), to: this.#chapterOf(next) });
+  }
+
+  /** @param {boolean} readThrough The voice got to the end of the section by itself: a move past it never stops. */
+  async #nextSection(readThrough) {
     const entry = this.#entry;
     const silent = this.#wasPaused;
     const run = ++this.#run;
+    let parks;
+    if (readThrough && this.#stopsAtChapter()) {
+      const last = this.#player.current;
+      const left = { afterHeading: this.#blocks[last.block].kind === 'heading', from: this.#chapterOf(last) };
+      parks = () => sectionStartsChapter(this.#blocks, { ...left, to: this.#chapterOf(this.#player.current) });
+    }
     this.#switching = true;
     const more = await this.#moved(() => entry.reader.nextSpeechSection());
     if (run !== this.#run) return;
     if (more === null) {
       this.#fail(t('speech.sectionError'));
     } else if (more) {
-      await this.#loadSection(run, null, { silent, sameLanguage: true });
+      // The section came on screen at the sentence, wherever the reader had scrolled in the one before.
+      this.#following = true;
+      await this.#loadSection(run, null, { silent, sameLanguage: true, parks });
     } else {
       this.stop();
       this.#finished = entry;
@@ -547,6 +588,15 @@ class SpeechSession {
     if (this.#entry?.reader !== reader || !this.#following) return;
     this.#following = false;
     this.#draw();
+  }
+
+  /** A move of the voice asked by hand: the reader wants to see where it goes, even after scrolling away. */
+  #moveVoice(move) {
+    if (!this.#following) {
+      this.#following = true;
+      this.#draw();
+    }
+    move();
   }
 
   #follow() {
@@ -597,6 +647,8 @@ class SpeechSession {
   }
 
   #onSentence(place) {
+    // The text is on its way out: the sentence said meanwhile is nowhere in the one that comes.
+    if (this.#switching) return;
     const range = this.#tellReader(place);
     if (range) this.#highlighter.show(range);
     else this.#highlighter.clear();
@@ -610,7 +662,7 @@ class SpeechSession {
     else this.#highlighter.clearWord();
   }
 
-  #onState(state) {
+  #onState(state, { readThrough = false } = {}) {
     if (this.#switching) return;
     if (state === STATE_PLAYING) {
       this.#wasPaused = false;
@@ -621,7 +673,7 @@ class SpeechSession {
       this.#media.paused();
       this.#draw();
     } else if (state === STATE_ENDED) {
-      this.#nextSection();
+      this.#nextSection(readThrough);
     } else if (state === STATE_IDLE && this.#entry) {
       this.#closeReading();
     }

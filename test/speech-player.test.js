@@ -1035,3 +1035,49 @@ test('a live speed change gives the sentence the time of its new speed', async (
   assert.deepEqual(errors, []);
   assert.equal(engine.calls.length, 1);
 });
+
+test('a block to pause before parks the voice there, once the one before has been said', async () => {
+  const engine = fakeEngine();
+  const states = [];
+  const shown = [];
+  const asked = [];
+  const player = new SpeechPlayer({
+    engine,
+    sleep: async () => {},
+    onState: (state) => states.push(state),
+    onSentence: (at) => shown.push(at),
+    pausesBefore: (next) => {
+      asked.push(next);
+      return next.block === 1;
+    },
+  });
+  player.load([para('One.', 'Two.'), heading('Three.'), para('Four.')]);
+  player.play();
+  engine.answer('end');
+  await flush();
+  assert.deepEqual(asked, [], 'inside a block nobody is asked');
+  engine.answer('end');
+  await flush();
+  assert.equal(player.state, 'paused');
+  assert.deepEqual(player.current, { block: 1, sentence: 0 });
+  assert.deepEqual(shown.at(-1), { block: 1, sentence: 0 });
+  assert.equal(engine.calls.length, 2);
+  player.resume();
+  assert.equal(engine.calls.at(-1).text, 'Three.');
+  engine.answer('end');
+  await flush();
+  assert.equal(engine.calls.at(-1).text, 'Four.');
+});
+
+test('the end says whether the voice read up to it or was moved past it', async () => {
+  const engine = fakeEngine();
+  const ends = [];
+  const player = new SpeechPlayer({ engine, sleep: async () => {}, onState: (state, detail) => state === 'ended' && ends.push(detail) });
+  player.load([para('One.')]);
+  player.play();
+  engine.answer('end');
+  await flush();
+  player.play();
+  player.nextSentence();
+  assert.deepEqual(ends, [{ readThrough: true }, undefined]);
+});

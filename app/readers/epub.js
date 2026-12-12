@@ -131,6 +131,7 @@ export function bookProgress(view) {
   // At the last page, or scrolled to the bottom, of a chapter: the next one is offered.
   const atChapterEnd = paged ? page === pages : scrolled && renderer.viewSize - renderer.end <= END_SLACK_PX;
   const after = atChapterEnd ? order.find(({ index }) => index > shown) : null;
+  const hasPrev = !fixed && order.some(({ index }) => index < shown);
   const label = location?.tocItem?.label?.trim() ?? '';
   const nextLabel = after ? view.getProgressOf?.(after.index)?.tocItem?.label?.trim() ?? '' : '';
   return {
@@ -142,6 +143,7 @@ export function bookProgress(view) {
     percent: Math.round((location?.fraction ?? 0) * FULL),
     parts,
     next: nextLabel === label ? '' : nextLabel,
+    hasPrev,
     atStart: Boolean(renderer.atStart),
     atEnd: Boolean(renderer.atEnd),
     scrolled,
@@ -490,10 +492,34 @@ export function makeReader(view, { key, title, onInput = () => {}, place = null,
     }
   }
 
+  /** Once the book goes to another section, the sentence of the voice and the place held are nowhere on the page. */
+  const leavePlace = () => {
+    spoken = null;
+    holding = null;
+  };
+
   const moveSection = (delta) => {
     const { renderer } = view;
+    leavePlace();
     if (view.isFixedLayout) return renderer.goToSpread(spreadOfSection(view) + delta, SPREAD_START);
     return delta > 0 ? renderer.nextSection() : renderer.prevSection();
+  };
+
+  const goToPrevEnd = async () => {
+    const index = shownIndex(view);
+    if (index === undefined) return;
+    leavePlace();
+    await neighbourSection(view, index, -1);
+  };
+
+  const chapterAt = (range) => {
+    const toc = view.book.toc ?? [];
+    // With no contents each section is a chapter, but not each page of a fixed layout.
+    if (toc.length === 0 && !view.isFixedLayout) return null;
+    const shown = shownDocs().find(({ doc }) => doc === range.startContainer.ownerDocument);
+    const entry = view.getProgressOf?.(shown?.index ?? view.renderer.index, range)?.tocItem ?? null;
+    const holds = (item) => item === entry || (item.subitems ?? []).some(holds);
+    return { entry, top: (entry && toc.find(holds)) ?? null };
   };
 
   const moveBlock = async (delta) => {
@@ -531,8 +557,7 @@ export function makeReader(view, { key, title, onInput = () => {}, place = null,
     },
     position,
     goTo: async ({ cfi, href, sentence }) => {
-      spoken = null;
-      holding = null;
+      leavePlace();
       await view.goTo(cfi ?? href);
       holding = held({ cfi, sentence });
     },
@@ -572,6 +597,8 @@ export function makeReader(view, { key, title, onInput = () => {}, place = null,
     },
     moveBlock,
     moveSection,
+    goToPrevEnd,
+    chapterAt,
     goLeft: () => view.goLeft(),
     goRight: () => view.goRight(),
     next: () => view.next(),

@@ -31,6 +31,9 @@
  * @property {() => string} excerpt Short passage at the current point.
  * @property {(delta: 1|-1) => Promise<void>} [moveBlock] To the next or previous item or paragraph, if the format has them.
  * @property {(delta: 1|-1) => Promise<void>} [moveSection] To the next or previous section, if the format has them.
+ * @property {() => Promise<void>} [goToPrevEnd] To the end of the section before, if the format has sections.
+ * @property {(range: Range) => import('../speech/chapters.js').ChapterPlace|null} [chapterAt] Where a place on screen is
+ *   in the contents of a book; null if the book has none.
  * @property {string} [key] What the position of a book is saved under. It comes from the book itself.
  * @property {string} [title] The title a book declares, empty if none.
  * @property {() => Promise<void>} [goLeft] To the page on the left, if the format has pages.
@@ -65,6 +68,7 @@
  * @property {number} percent Of the whole book.
  * @property {{weight: number, done: number}[]} parts Each chapter: its share of the book, and how much of it is behind.
  * @property {string} next The name of the next chapter, when this is the last page of one and it has a name.
+ * @property {boolean} hasPrev There is a chapter before this one.
  * @property {boolean} atStart
  * @property {boolean} atEnd
  * @property {boolean} scrolled

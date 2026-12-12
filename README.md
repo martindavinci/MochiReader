@@ -30,7 +30,9 @@ Double-click a file and read it, or have it read aloud. What you read never leav
 - The downloaded voices can sound natural, warm, clear, soft, like a radio or quiet for the night, and every sentence comes at the same loudness; or they keep their original sound untouched. The sound is chosen and heard in Options.
 - Skips what sounds wrong when spoken: link addresses, source citations and frontmatter.
 - Remembers the last voice used for each language.
-- Books show their chapter, page and progress. A chapter reads as one long scroll by default, with the next one offered at its foot; pages, with arrows to turn them, are in Options.
+- Books show their chapter, page and progress. A chapter reads as one long scroll by default, with the next one offered at its foot; pages, with arrows to turn them, are in Options. Previous chapter, at the foot too, goes back to the end of the chapter before.
+- Can stop reading at the end of each chapter, if you turn it on in Options; Resume goes on with the next one.
+- Ctrl+V on the recent files makes a document of the text you copied, ready to open or be read aloud.
 - Table of contents, bookmarks with undo, and recent files, each a click away beside the tabs. The bookmark button lists the bookmarks of the document being read and adds one where you are.
 - The text runs at its usual width, or wider for a large screen; a translation side by side gets twice the room.
 - Light and dark themes, or the one Windows uses. Nine languages: English, Italian, German, Spanish, French, Portuguese (Brazil), Japanese, Korean and Simplified Chinese. Every action has a key, and F1 lists them.
@@ -81,6 +83,8 @@ MochiReader sends nothing about you or what you read. It connects to the interne
 
 Every file is checked against the SHA-256 the app carries before it is used. Opening the voice manager connects to nothing. Reading aloud happens entirely on your computer.
 
+A text you paste on the recent files is kept as a file in `%APPDATA%\io.github.martindavinci.mochireader\pasted` (in the `data` folder of a portable copy). Removing it from the list leaves the file there.
+
 ## Keyboard
 
 | Keys | Action |
@@ -96,6 +100,7 @@ Every file is checked against the SHA-256 the app carries before it is used. Ope
 | `Ctrl++` / `Ctrl+-` | Bigger / smaller text |
 | `Ctrl+D` | Add or remove a bookmark |
 | `Ctrl+B` / `Ctrl+T` / `Ctrl+R` | Bookmarks / table of contents / recent files |
+| `Ctrl+V` | Add the copied text to the recent files, on the home page or in their panel |
 | `Ctrl+,` | Options |
 | `F1` | All the shortcuts |
 

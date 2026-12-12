@@ -94,3 +94,24 @@ test('a status can be shown by hand, as a download goes', () => {
   chrome.showStatus(null);
   assert.equal(status.hidden, true);
 });
+
+test('the end of the chapter before is one click away, except in the first chapter', () => {
+  setLang('en');
+  const { document, window } = parseHTML('<!doctype html><html><body><div class="pane"><foliate-view></foliate-view></div></body></html>');
+  globalThis.document = document;
+  const pane = document.querySelector('.pane');
+  let progress = { ...PROGRESS, hasPrev: false };
+  let redraw;
+  const reader = { translation: null, progress: () => progress, onProgress: (draw) => { redraw = draw; } };
+  let went = 0;
+  mountBookChrome(pane, reader, { title: 'A book', onChapter: () => {}, onPrevEnd: () => { went += 1; } });
+  const button = pane.querySelector('.book-before');
+  assert.equal(button.hidden, true);
+  progress = { ...PROGRESS, chapter: 2, hasPrev: true };
+  redraw();
+  assert.equal(button.hidden, false);
+  assert.match(button.textContent, new RegExp(en['book.prevChapter']));
+  assert.equal(button.getAttribute('title'), en['book.prevEnd']);
+  button.dispatchEvent(new window.Event('click'));
+  assert.equal(went, 1);
+});

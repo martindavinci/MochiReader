@@ -363,13 +363,15 @@ export function renderTabList(host, tabs, { onGo }) {
   );
 }
 
-// Every shortcut of `core/keys.js`, as people write it, in the order someone would look for it.
+// Every shortcut of `core/keys.js`, as people write it, in the order someone would look for it. Ctrl+V is not there: the
+// page hears the paste itself, which brings the text.
 const SHORTCUTS = [
   ['shortcuts.files', [
     ['Ctrl+O', 'tools.open'],
     ['Ctrl+W', 'tools.closeTab'],
     ['Ctrl+Tab', 'shortcuts.nextTab'],
     ['Ctrl+R', 'tools.recents'],
+    ['Ctrl+V', 'shortcuts.paste'],
     ['Ctrl+B', 'tools.bookmarks'],
     ['Ctrl+T', 'tools.contents'],
     ['Ctrl+,', 'tools.options'],

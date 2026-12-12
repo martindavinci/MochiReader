@@ -80,6 +80,7 @@ async function startShell(openDocument, {
     checked: null,
     positions: new Map(Object.entries(positions)),
     touched: [],
+    pasted: [],
     saved: [],
     asked: [],
     closed: 0,
@@ -133,6 +134,10 @@ async function startShell(openDocument, {
     state_check_recents: () => state.checked ?? state.recents,
     state_touch_recent: (args) => {
       state.touched.push(args);
+    },
+    keep_pasted_text: (file) => {
+      state.pasted.push(file);
+      return `C:\\data\\pasted\\${file.title}.${file.markdown ? 'md' : 'txt'}`;
     },
     state_remove_recent: ({ path }) => {
       state.recents = state.recents.filter((recent) => recent.path !== path);
@@ -1838,4 +1843,37 @@ test('a drop of files the app cannot open says so, and hands nothing over', asyn
   } finally {
     delete globalThis.chrome;
   }
+});
+
+/** Ctrl+V as the page hears it: the browser brings the text with the event. */
+async function paste(shell, text, target = shell.document.body) {
+  const event = new shell.window.Event('paste', { bubbles: true, cancelable: true });
+  event.clipboardData = { getData: (type) => (type === 'text/plain' ? text : '') };
+  target.dispatchEvent(event);
+  for (let turn = 0; turn < BOOK_TURNS; turn += 1) await shell.settled();
+}
+
+test('a text pasted on the recent files becomes a file and the first of them, and opens from the message', async () => {
+  const shell = await startShell(async (path) => markdownDoc(path, 'Testo'), { options: { language: 'en' } });
+  await paste(shell, '# My note\r\n\r\nSome text.');
+  assert.deepEqual(shell.state.pasted, [{ title: 'My note', markdown: true, text: '# My note\r\n\r\nSome text.' }]);
+  const path = 'C:\\data\\pasted\\My note.md';
+  assert.deepEqual(shell.state.touched, [{ path, kind: 'markdown', title: 'My note.md' }]);
+  assert.deepEqual(shell.calls, [], 'it is not opened');
+  assert.match(shell.toast().textContent, /My note\.md/);
+  await shell.click(shell.toast().querySelector('button'));
+  assert.deepEqual(shell.calls, [path]);
+});
+
+test('a paste with no text says so, and with a document in front only its panel of recent files takes one', async () => {
+  const shell = await startShell(async (path) => markdownDoc(path, 'Testo'), { options: { language: 'en' } });
+  await paste(shell, '  ');
+  assert.match(shell.toast().textContent, new RegExp(en['paste.noText']));
+  await shell.openPaths([PATH_A]);
+  await paste(shell, 'Some text');
+  assert.deepEqual(shell.state.pasted, []);
+  await shell.press('r', { ctrl: true });
+  await paste(shell, 'Some text');
+  assert.equal(shell.state.pasted.length, 1);
+  assert.equal(shell.state.pasted[0].markdown, false);
 });

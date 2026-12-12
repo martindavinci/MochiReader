@@ -90,7 +90,7 @@ export function renderHome(host, recents, { labels, onOpen, onRemove, onOpenFile
     const page = element('div', 'home-column');
     const title = element('div', 'home-title');
     const words = element('div');
-    words.append(element('h1', 'recents-title', labels.title), element('p', 'home-hint', t('home.hint')));
+    words.append(element('h1', 'recents-title', labels.title), element('p', 'home-hint', `${t('home.hint')} ${t('home.paste')}`));
     title.append(words, openButton('home-open'));
     const clear = element('button', 'link-button recents-clear', t('recents.clear'));
     clear.addEventListener('click', () => onClear());

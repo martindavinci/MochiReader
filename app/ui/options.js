@@ -112,6 +112,13 @@ const FIELDS = [
     choices: [keyed('on', 'options.speechWordsOn'), keyed('off', 'options.speechWordsOff')],
   },
   {
+    name: 'chapterStop',
+    label: 'options.chapterStop',
+    hint: 'options.chapterStopHint',
+    group: 'options.groupSpeech',
+    choices: [keyed('off', 'options.speechWordsOff'), keyed('on', 'options.speechWordsOn')],
+  },
+  {
     name: 'voiceSound',
     label: 'options.voiceSound',
     hint: 'options.voiceSoundHint',
@@ -143,7 +150,7 @@ const FIELDS = [
 
 /**
  * @param {Record<string, *>} saved The options as the state keeps them.
- * @returns {{theme: string, textSize: number, textWidth: string, sourceMode: string, speechWords: string, voiceSound: string, epubView: string,
+ * @returns {{theme: string, textSize: number, textWidth: string, sourceMode: string, speechWords: string, chapterStop: string, voiceSound: string, epubView: string,
  *   language: string}}
  *   Each one the saved value if the app knows it, or its default.
  */

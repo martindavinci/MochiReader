@@ -100,7 +100,7 @@ afterEach(() => {
   setLang('en');
 });
 
-function setup({ voices, state = {}, sourceMode = 'skip', inFront = () => true, engine: given, wordsOn, everywhere } = {}) {
+function setup({ voices, state = {}, sourceMode = 'skip', inFront = () => true, engine: given, wordsOn, stopsAtChapter, everywhere } = {}) {
   const engine = given ?? fakeEngine(voices);
   const kept = { voices: {}, options: {}, ...state };
   kept.voices = { ...kept.voices };
@@ -160,6 +160,7 @@ function setup({ voices, state = {}, sourceMode = 'skip', inFront = () => true, 
     showVoiceHelp: (paragraphs) => helps.push(paragraphs),
     sourceMode: () => sourceMode,
     wordsOn,
+    stopsAtChapter,
     ...(everywhere ? { everywhere } : {}),
   });
   sessions.push(session);
@@ -1083,4 +1084,138 @@ test('in Tradotto the next chapter is wanted before the voice reaches it', async
   await session.start(tab.entry);
   await flush();
   assert.deepEqual(tab.reader.translation.wanted, [1]);
+});
+
+test('a move of the voice by hand follows it again after a scroll: from a point, a click or a key', async () => {
+  const moves = {
+    point: ({ session, tab, second }) => session.readFrom(tab.entry, { node: second.firstChild, offset: 0 }),
+    click: ({ session, tab, second }) => {
+      tab.document().caretPositionFromPoint = () => ({ offsetNode: second.firstChild, offset: 0 });
+      session.textClicked(tab.entry, { target: second });
+    },
+    key: ({ session }) => session.command('speech.nextBlock'),
+  };
+  for (const [name, move] of Object.entries(moves)) {
+    const { session, engine, bar } = setup();
+    const tab = fakeTab(TWO);
+    const [, second] = tab.document().querySelectorAll('p');
+    await session.start(tab.entry);
+    await flush();
+    tab.handMoves();
+    assert.equal(bar.view.following, false, name);
+    await move({ session, tab, second });
+    await flush();
+    assert.equal(engine.said.at(-1), 'Tre è qui.', name);
+    assert.equal(tab.reader.spoken.at(-1).follow, true, name);
+    assert.equal(bar.view.following, true, name);
+  }
+});
+
+test('the next section of a book is followed even after a scroll in the one before', async () => {
+  const { session, engine, bar } = setup();
+  const book = fakeTab(['<p>Uno è qui.</p>', '<p>Due è qui.</p>'], { start: null });
+  await session.start(book.entry);
+  await flush();
+  book.handMoves();
+  engine.finish();
+  await flush();
+  assert.equal(book.reader.spoken.at(-1).follow, true);
+  assert.equal(bar.view.following, true);
+});
+
+const CHAPTERS = '<h1>Libro.</h1><h2>Capitolo uno.</h2><p>Uno è qui.</p><h2>Capitolo due.</h2><p>Due è qui.</p>';
+
+/** Lets the voice say what it has until it stops by itself. */
+async function readOn({ engine, bar }) {
+  for (let left = 20; left > 0 && bar.view?.playing; left -= 1) {
+    engine.finish();
+    await flush();
+  }
+}
+
+test('asked to, the voice stops where a chapter of a document ends, and going on reads the next', async () => {
+  const run = setup({ stopsAtChapter: () => true });
+  const tab = fakeTab(CHAPTERS, { start: null });
+  await run.session.start(tab.entry);
+  await flush();
+  await readOn(run);
+  assert.deepEqual(run.engine.said, ['Libro.', 'Capitolo uno.', 'Uno è qui.']);
+  assert.equal(run.session.active(), true);
+  assert.equal(run.media.log.at(-1), 'paused');
+  assert.equal(tab.reader.spoken.at(-1).range.toString(), 'Capitolo due.');
+  run.session.command('speech.toggle');
+  await flush();
+  assert.equal(run.engine.said.at(-1), 'Capitolo due.');
+});
+
+test('unless asked to, the voice goes through the chapters', async () => {
+  const run = setup();
+  await run.session.start(fakeTab(CHAPTERS, { start: null }).entry);
+  await flush();
+  await readOn(run);
+  assert.equal(run.engine.said.length, 5);
+  assert.equal(run.session.active(), false);
+});
+
+/** A book whose sections are under these entries of its contents. */
+function bookUnder(entries, html) {
+  const book = fakeTab(html, { start: null });
+  book.reader.chapterAt = (range) => {
+    const entry = entries[book.sections.indexOf(range.startContainer.ownerDocument)];
+    return { entry, top: entry };
+  };
+  return book;
+}
+
+test('in a book the voice stops at the next chapter, not at a chapter cut in two files or past a picture', async () => {
+  const run = setup({ stopsAtChapter: () => true });
+  const one = {};
+  const two = {};
+  const book = bookUnder([one, one, one, two], ['<p>Uno è qui.</p>', '<p>Due è qui.</p>', '<pre>figura</pre>', '<p>Tre è qui.</p>']);
+  await run.session.start(book.entry);
+  await flush();
+  await readOn(run);
+  assert.deepEqual(run.engine.said, ['Uno è qui.', 'Due è qui.']);
+  assert.equal(run.session.active(), true);
+  assert.equal(run.bar.view.playing, false);
+  assert.equal(book.reader.spoken.at(-1).range.toString(), 'Tre è qui.');
+  run.session.command('speech.toggle');
+  await flush();
+  assert.equal(run.engine.said.at(-1), 'Tre è qui.');
+});
+
+test('a move by hand into the next chapter does not stop the voice', async () => {
+  const { session, engine, bar } = setup({ stopsAtChapter: () => true });
+  await session.start(bookUnder([{}, {}], ['<p>Uno è qui.</p>', '<p>Due è qui.</p>']).entry);
+  await flush();
+  session.command('speech.nextSentence');
+  await flush();
+  assert.equal(engine.said.at(-1), 'Due è qui.');
+  assert.equal(bar.view.playing, true);
+});
+
+test('a move of the reader takes the voice once it is over, not when the section on its way loads', async () => {
+  const { session, engine } = setup();
+  const book = fakeTab(['<p>Uno è qui. Due è qui.</p>', '<p>Tre è qui.</p>'], { start: null });
+  let tell = () => {};
+  book.reader.onSectionShown = (callback) => {
+    tell = callback;
+  };
+  book.goToSection(1);
+  await session.start(book.entry);
+  await flush();
+  await session.moveReader(book.entry, async () => {
+    book.goToSection(0);
+    tell();
+    await flush();
+    book.reader.start = { node: book.document().querySelector('p').firstChild, offset: 11 };
+  });
+  await flush();
+  assert.deepEqual(engine.said, ['Tre è qui.', 'Due è qui.']);
+  let moved = 0;
+  await session.moveReader(fakeTab(TWO).entry, async () => {
+    moved += 1;
+  });
+  assert.equal(moved, 1);
+  assert.equal(engine.calls.length, 2);
 });

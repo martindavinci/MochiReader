@@ -12,11 +12,12 @@ const BOOK = 'foliate-view, .book-stage';
  * @param {HTMLElement} pane Holds the view of the book.
  * @param {import('../readers/reader.js').Reader} reader
  * @param {{title: string, onChapter: (chapter: number, chapters: number) => void,
- *   onTranslate?: (main: 'original'|'translated') => void}} options
+ *   onTranslate?: (main: 'original'|'translated') => void, onPrevEnd?: () => void}} options `onPrevEnd` goes to the end
+ *   of the chapter before.
  * @returns {{destroy: () => void, offerDownload: (offer: {text: string, onAccept: () => void}) => void,
  *   showStatus: (text: string|null) => void}}
  */
-export function mountBookChrome(pane, reader, { title, onChapter, onTranslate = () => {} }) {
+export function mountBookChrome(pane, reader, { title, onChapter, onTranslate = () => {}, onPrevEnd = () => reader.goToPrevEnd() }) {
   const doc = pane.ownerDocument;
   const element = elementIn(pane);
 
@@ -49,12 +50,19 @@ export function mountBookChrome(pane, reader, { title, onChapter, onTranslate = 
   bar.setAttribute('aria-label', t('book.progress'));
   const where = element('span', 'book-where');
   const page = element('span', 'book-page');
+  // Always there but in the first chapter: the voice can have gone on to this one a while ago.
+  const before = element('button', 'book-before');
+  named(before, t('book.prevEnd'));
+  before.append(element('span', undefined, '←'), element('span', 'book-before-label', t('book.prevChapter')));
+  before.hidden = true;
+  before.addEventListener('mousedown', (event) => event.preventDefault());
+  before.addEventListener('click', () => onPrevEnd());
   const upNext = element('button', 'book-next');
   upNext.hidden = true;
   upNext.addEventListener('mousedown', (event) => event.preventDefault());
   upNext.addEventListener('click', () => reader.moveSection(1));
   const meta = element('div', 'meta');
-  meta.append(where, upNext, page);
+  meta.append(before, where, upNext, page);
   const foot = element('div', 'book-foot');
   foot.append(bar, meta);
   const damaged = element('div', 'book-damaged');
@@ -75,7 +83,7 @@ export function mountBookChrome(pane, reader, { title, onChapter, onTranslate = 
   let chapterShown = null;
   const draw = () => {
     const progress = reader.progress();
-    const { chapter, chapters, label, page: at, pages, percent, parts, next: following, atStart, atEnd, scrolled } = progress;
+    const { chapter, chapters, label, page: at, pages, percent, parts, next: following, hasPrev, atStart, atEnd, scrolled } = progress;
     pane.classList.toggle('book-scrolled', scrolled);
     prev.disabled = atStart;
     next.disabled = atEnd;
@@ -90,6 +98,7 @@ export function mountBookChrome(pane, reader, { title, onChapter, onTranslate = 
     page.textContent = progress.damaged
       ? t('book.unavailable')
       : [at ? t('book.page', { n: at, total: pages }) : null, `${percent}%`].filter(Boolean).join(' · ');
+    before.hidden = !hasPrev || progress.damaged;
     upNext.hidden = !following || progress.damaged;
     upNext.textContent = following ? `${t('book.next')} ${following} →` : '';
     damaged.hidden = !progress.damaged;

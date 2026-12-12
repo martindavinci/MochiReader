@@ -1435,3 +1435,48 @@ test('a book read without translation has no translation to offer and speech is 
   assert.equal(reader.lang, 'en');
   await reader.speechReady();
 });
+
+test('a chapter before the one on screen is said, and only then', () => {
+  const view = scrolledOn(0);
+  assert.equal(bookProgress(view).hasPrev, false);
+  view.renderer.getContents = () => [{ index: 1 }];
+  assert.equal(bookProgress(view).hasPrev, true);
+  assert.equal(bookProgress({ ...view, isFixedLayout: true }).hasPrev, false);
+});
+
+test('the end of the chapter before is a move the voice leaves its sentence for', async () => {
+  const view = speakingView();
+  const went = [];
+  view.renderer.getContents = () => [{ index: 2, doc: view.renderer.doc }];
+  view.renderer.goTo = async (target) => went.push(target);
+  const reader = makeReader(view, {});
+  reader.speakAt({ range: sentenceIn(view, 's1'), sentence: 4, follow: false });
+  await reader.goToPrevEnd();
+  // The section between the two is out of the reading order.
+  assert.deepEqual(went, [{ index: 0, anchor: 1 }]);
+  assert.equal(reader.position().cfi, 'page-cfi');
+});
+
+test('going to another section lets go of the sentence of the voice, which is not in it', async () => {
+  const view = speakingView();
+  view.renderer.nextSection = async () => {};
+  const reader = makeReader(view, {});
+  reader.speakAt({ range: sentenceIn(view, 's1'), sentence: 4, follow: false });
+  await reader.moveSection(1);
+  assert.equal(reader.speechStart().node, view.visible.startContainer);
+});
+
+test('a place knows its entry of the contents and the one at the top that holds it', () => {
+  const view = speakingView();
+  const inner = { label: 'Inner' };
+  const top = { label: 'Top', subitems: [inner] };
+  const reader = makeReader(view, {});
+  const range = sentenceIn(view, 's1');
+  assert.equal(reader.chapterAt(range), null, 'a book with no contents');
+  view.book.toc = [{ label: 'Other' }, top];
+  view.getProgressOf = () => ({ tocItem: inner });
+  assert.ok(reader.chapterAt(range).entry === inner);
+  assert.ok(reader.chapterAt(range).top === top);
+  view.getProgressOf = () => ({ tocItem: undefined });
+  assert.deepEqual(reader.chapterAt(range), { entry: null, top: null });
+});

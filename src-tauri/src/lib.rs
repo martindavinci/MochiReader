@@ -5,6 +5,7 @@ pub mod docs;
 pub mod launch;
 mod native;
 pub mod obsidian;
+mod pasted;
 pub mod protocol;
 mod raw_html;
 pub mod render;
@@ -16,6 +17,7 @@ pub mod vault;
 
 use docs::{Docs, OpenError, OpenedDoc, PendingPaths};
 use launch::{Launch, MeasureOpen};
+use pasted::PastedFolder;
 use serde_json::{json, Map, Value};
 use state::{AppState, Bookmark, Recent, Store};
 use std::fs::OpenOptions;
@@ -138,6 +140,20 @@ fn state_get(store: State<'_, Store>) -> AppState {
 #[tauri::command(async)]
 fn state_touch_recent(path: String, kind: String, title: String, store: State<'_, Store>) {
     store.touch_recent(&path, &kind, &title, timing::now_unix_ms());
+}
+
+/// Makes a file of a text pasted on the recent files, and answers with its path.
+#[tauri::command(async)]
+fn keep_pasted_text(
+    title: String,
+    markdown: bool,
+    text: String,
+    folder: State<'_, PastedFolder>,
+) -> Result<String, String> {
+    folder
+        .keep(&title, markdown, &text)
+        .map(|path| path.to_string_lossy().into_owned())
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command(async)]
@@ -595,6 +611,7 @@ pub fn run() {
             file_modified,
             state_get,
             state_touch_recent,
+            keep_pasted_text,
             state_remove_recent,
             state_recent_progress,
             state_clear_recents,
@@ -647,7 +664,9 @@ pub fn run() {
             }
         })
         .setup(|app| {
-            app.manage(Store::load(&state_folder(app)?, timing::now_unix_ms()));
+            let folder = state_folder(app)?;
+            app.manage(Store::load(&folder, timing::now_unix_ms()));
+            app.manage(PastedFolder::inside(&folder));
             manage_voices(app)?;
             manage_translation(app)?;
             Ok(create_window(app)?)
