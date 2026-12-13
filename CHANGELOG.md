@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.9.6] - 2026-12-13
+
+### Added
+
+- Ctrl+F finds words in the document or book in front, whatever their capitals and accents. The results are listed under their chapters; Enter and F3 go to the next one, Shift+Enter and Shift+F3 to the one before, starting from the place on screen. Every match on the page is marked. In a translated book the language shown is searched. Reading aloud from a result starts at its sentence, and a voice already reading goes there.
+- A sleep timer in the reading bar: 5, 10, 15, 30 or 60 minutes, or the end of the chapter. It pauses the voice, and counts only while the voice reads.
+
+### Fixed
+
+- Typing a question mark in a field, such as the name of a voice, no longer opens the list of the shortcuts.
+
 ## [0.9.5] - 2026-12-12
 
 ### Added
