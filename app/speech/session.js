@@ -13,7 +13,8 @@ import { createMediaKeys } from './media-keys.js';
 import { lineOfPlace, placeOfLine, sentenceAt, sentenceFrom, sentenceRange, wordRange } from './place.js';
 import { ERROR_ENGINE, nextRate, prevRate, SpeechPlayer } from './player.js';
 import { caretAt } from '../core/caret.js';
-import { createSpeechBar } from '../ui/speechbar.js';
+import { createSleepTimer } from './sleep-timer.js';
+import { createSpeechBar, SLEEP_AT_CHAPTER } from '../ui/speechbar.js';
 
 const STATE_PLAYING = 'playing';
 const STATE_PAUSED = 'paused';
@@ -90,6 +91,15 @@ class SpeechSession {
   #wordsOn;
   /** Whether the reading stops at the end of a chapter, as the options say now. */
   #stopsAtChapter;
+  /** Gives the keys back to the text, after a menu of the bar. */
+  #refocus;
+  /** The sleep timer chosen: minutes, `SLEEP_AT_CHAPTER` or null. */
+  #sleep = null;
+  #sleepTimer = createSleepTimer({ onTick: () => this.#bar.showSleep?.(this.#sleepView()), onEnd: () => this.#sleepOver() });
+  /** The timer ended between two sections: the next one is not to make a sound. */
+  #sleepDue = false;
+  /** One reading ends for another to start, and the timer goes on with it. */
+  #restarting = false;
 
   constructor({
     engine = null,
@@ -109,12 +119,14 @@ class SpeechSession {
     edgeOn = () => false,
     wordsOn = () => true,
     stopsAtChapter = () => false,
+    refocus = () => {},
     soundOf = () => 'natural',
     everywhere = () => [],
   }) {
     this.#everywhere = everywhere;
     this.#wordsOn = wordsOn;
     this.#stopsAtChapter = stopsAtChapter;
+    this.#refocus = refocus;
     const web = new WebSpeechEngine();
     this.#engine = engine ?? new RoutedEngine({ web, audio: new AudioEngine({ invoke, sound: soundOf }) });
     this.#listVoices = engine ? () => engine.voices() : () => listVoices({ web, invoke, edgeOn: edgeOn() });
@@ -134,7 +146,7 @@ class SpeechSession {
       onSentence: (at, sentence) => this.#onSentence(at, sentence),
       onWord: (at, word) => this.#onWord(at, word),
       onState: (state, detail) => this.#onState(state, detail),
-      pausesBefore: (place) => this.#stopsAtChapter() && this.#startsChapter(place),
+      pausesBefore: (place) => this.#minds() && this.#stopsHere(this.#startsChapter(place)),
       onError: (code) => this.#onError(code),
     });
     this.#media = makeMedia({ onPress: (action) => this.command(action) });
@@ -144,6 +156,7 @@ class SpeechSession {
       onRate: (rate) => this.active() && this.#setRate(rate),
       onVolume: (volume) => this.active() && this.#setVolume(volume),
       onMoreVoices: showVoices,
+      onSleep: (choice) => this.#chooseSleep(choice),
     });
   }
 
@@ -334,7 +347,9 @@ class SpeechSession {
   }
 
   async #begin(entry, from, { silent = false } = {}) {
+    this.#restarting = true;
     this.stop();
+    this.#restarting = false;
     const run = this.#run;
     this.#entry = entry;
     this.#finished = null;
@@ -401,7 +416,9 @@ class SpeechSession {
     this.#blocks = blocks;
     this.#player.load(blocks, placeFor(blocks, from));
     this.#switching = false;
-    if (silent || parks()) this.#player.park();
+    const parked = silent || parks() || this.#sleepDue;
+    this.#sleepDue = false;
+    if (parked) this.#player.park();
     else this.#player.play();
   }
 
@@ -525,16 +542,50 @@ class SpeechSession {
     return startsChapter(this.#blocks, next.block, { from: this.#chapterOf(this.#player.current), to: this.#chapterOf(next) });
   }
 
+  /** Whether the end of a chapter matters: to the options, or to the timer. */
+  #minds() {
+    return this.#stopsAtChapter() || this.#sleep === SLEEP_AT_CHAPTER;
+  }
+
+  /** The timer that waits for the end of a chapter is over with the first. */
+  #stopsHere(chapterOver) {
+    if (chapterOver && this.#sleep === SLEEP_AT_CHAPTER) this.#sleep = null;
+    return chapterOver;
+  }
+
+  #sleepView() {
+    return this.#sleep === null ? null : { chosen: this.#sleep, left: this.#sleepTimer.minutesLeft() };
+  }
+
+  #chooseSleep(choice) {
+    this.#refocus();
+    if (!this.active()) return;
+    this.#sleep = choice;
+    this.#sleepDue = false;
+    this.#sleepTimer.set(choice === SLEEP_AT_CHAPTER ? null : choice);
+    if (this.#player.state === STATE_PLAYING) this.#sleepTimer.run();
+    this.#bar.showSleep?.(this.#sleepView());
+  }
+
+  #sleepOver() {
+    this.#sleep = null;
+    this.#showMessage(t('sleep.ended'));
+    if (this.#switching) {
+      this.#sleepDue = true;
+      this.#draw();
+    } else this.#player.pause();
+  }
+
   /** @param {boolean} readThrough The voice got to the end of the section by itself: a move past it never stops. */
   async #nextSection(readThrough) {
     const entry = this.#entry;
     const silent = this.#wasPaused;
     const run = ++this.#run;
     let parks;
-    if (readThrough && this.#stopsAtChapter()) {
+    if (readThrough && this.#minds()) {
       const last = this.#player.current;
       const left = { afterHeading: this.#blocks[last.block].kind === 'heading', from: this.#chapterOf(last) };
-      parks = () => sectionStartsChapter(this.#blocks, { ...left, to: this.#chapterOf(this.#player.current) });
+      parks = () => this.#stopsHere(sectionStartsChapter(this.#blocks, { ...left, to: this.#chapterOf(this.#player.current) }));
     }
     this.#switching = true;
     const more = await this.#moved(() => entry.reader.nextSpeechSection());
@@ -666,10 +717,12 @@ class SpeechSession {
     if (this.#switching) return;
     if (state === STATE_PLAYING) {
       this.#wasPaused = false;
+      this.#sleepTimer.run();
       this.#media.playing(this.#nameOf(this.#entry));
       this.#draw();
     } else if (state === STATE_PAUSED) {
       this.#wasPaused = true;
+      this.#sleepTimer.hold();
       this.#media.paused();
       this.#draw();
     } else if (state === STATE_ENDED) {
@@ -688,6 +741,12 @@ class SpeechSession {
     this.#entry = null;
     this.#blocks = [];
     this.#run += 1;
+    this.#sleepTimer.hold();
+    if (!this.#restarting) {
+      this.#sleep = null;
+      this.#sleepDue = false;
+      this.#sleepTimer.set(null);
+    }
     this.#highlighter.clear();
     if (this.#shown) {
       this.#media.stopped();
@@ -712,6 +771,7 @@ class SpeechSession {
       following: this.#following,
       elsewhere: !this.#isInFront(this.#entry),
       waiting: this.#waiting,
+      sleep: this.#sleepView(),
     });
     this.#onReading(this.#entry);
   }

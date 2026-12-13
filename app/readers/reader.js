@@ -21,8 +21,9 @@
  *   reading. It rejects if the next section cannot be shown, which stops the reading with a message. Markdown: always
  *   `false`.
  * @property {() => Promise<boolean>} prevSpeechSection The same, backwards; `false` at the start. Markdown: always `false`.
- * @property {() => ({line: number, sentence: number}|{node: Node, offset: number}|null)} speechStart Where reading starts
- *   from here: a place in the source, or a point on the page, or nothing to say.
+ * @property {() => ({line: number, sentence: number}|{node: Node, offset: number, exact?: boolean}|null)} speechStart Where
+ *   reading starts from here: a place in the source, or a point on the page, or nothing to say. An `exact` point is
+ *   inside the sentence to start from.
  * @property {(place: {range: Range|null, line: number|null, sentence: number, follow: boolean}) => void} speakAt The voice
  *   is on this sentence: until `speechStopped` it is the position, and if `follow` the reader brings it on screen.
  * @property {() => void} speechStopped The voice has stopped. Its sentence stays the position until the reader moves away.
@@ -34,6 +35,13 @@
  * @property {() => Promise<void>} [goToPrevEnd] To the end of the section before, if the format has sections.
  * @property {(range: Range) => import('../speech/chapters.js').ChapterPlace|null} [chapterAt] Where a place on screen is
  *   in the contents of a book; null if the book has none.
+ * @property {(query: string) => AsyncGenerator<FoundMatch[]>} search Finds words in the language shown, a part of the
+ *   text at a time.
+ * @property {() => number} searchAt The place on screen, to compare with the `at` of the matches.
+ * @property {(query: string, match?: FoundMatch) => void|Promise<void>} markFound Marks the words on screen, and those of `match` more.
+ * @property {(match: FoundMatch, query: string) => Promise<void>} showFound Goes to a match and marks it. A reading then
+ *   starts from its sentence.
+ * @property {() => void} clearFound Takes the marks of the search away.
  * @property {string} [key] What the position of a book is saved under. It comes from the book itself.
  * @property {string} [title] The title a book declares, empty if none.
  * @property {() => Promise<void>} [goLeft] To the page on the left, if the format has pages.
@@ -49,6 +57,15 @@
  * @property {() => BookProgress} [progress] Where a book is now.
  * @property {(cb: () => void) => void} [onProgress] The book went somewhere, or the page changed.
  * @property {() => void} destroy
+ */
+
+/**
+ * @typedef {Object} FoundMatch
+ * @property {number} section Which part of the text, as `search` goes through them.
+ * @property {number} nth Which match of that part.
+ * @property {number} at Where it is: the section of a book, the source line of a document.
+ * @property {{pre: string, match: string, post: string}} excerpt
+ * @property {string} label The chapter or heading it is under, empty if none.
  */
 
 /**

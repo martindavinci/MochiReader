@@ -29,6 +29,10 @@ const PRESET_RATES = [1, 1.5, 2, 2.5, 3, 3.5, 4];
 const PERCENT = 100;
 const VOLUME_STEP = 5;
 const EDGE_PX = 8;
+/** The minutes offered, and the timer that waits for the chapter to end. */
+const SLEEP_MINUTES = [5, 10, 15, 30, 60];
+export const SLEEP_AT_CHAPTER = 'chapter';
+const MENU_GAP_PX = 8;
 
 const made = (tag, className, text) => {
   const element = document.createElement(tag);
@@ -135,10 +139,12 @@ function createSoundPanel({ onRate, onVolume }) {
  * The bar of a reading: only there while there is one.
  * @param {{onCommand: (action: string) => void, onVoice: (voiceId: string) => void, onRate?: (rate: number) => void,
  *   onVolume?: (volume: number) => void, onMoreVoices?: () => void}} handlers `onMoreVoices` adds a last entry to the
- *   list of voices, which opens the voice manager instead of choosing a voice.
- * @returns {{show: (view: object) => void, hide: () => void}}
+ *   list of voices, which opens the voice manager instead of choosing a voice. `onSleep` gets the timer chosen: minutes,
+ *   `SLEEP_AT_CHAPTER`, or null for none.
+ * @returns {{show: (view: object) => void, showSleep: (sleep: {chosen: number|string, left: number|null}|null) => void,
+ *   hide: () => void}}
  */
-export function createSpeechBar({ onCommand, onVoice, onRate = () => {}, onVolume = () => {}, onMoreVoices = null }) {
+export function createSpeechBar({ onCommand, onVoice, onRate = () => {}, onVolume = () => {}, onMoreVoices = null, onSleep = () => {} }) {
   const bar = made('footer');
   bar.id = BAR_ID;
   bar.hidden = true;
@@ -204,8 +210,35 @@ export function createSpeechBar({ onCommand, onVoice, onRate = () => {}, onVolum
     if (choosingByMouse) voice.blur();
     choosingByMouse = false;
   });
+  const sleep = made('button', 'speech-sleep');
+  sleep.setAttribute('aria-haspopup', 'menu');
+  const sleepLeft = made('span');
+  sleep.append(icon(document, 'moon'), sleepLeft);
+  sleep.addEventListener('mousedown', keepFocusOnText);
+  /** The timer that counts now: `{chosen, left}`. */
+  let sleeping = null;
+  sleep.addEventListener('click', async () => {
+    const { openMenu } = await import('./menu.js');
+    const { right, top } = sleep.getBoundingClientRect();
+    const item = (label, choice) => ({
+      label, glyph: (sleeping?.chosen ?? null) === choice ? 'check' : 'blank', run: () => onSleep(choice),
+    });
+    openMenu(document, { x: right, y: top - MENU_GAP_PX, fromRight: true, fromBottom: true }, [
+      item(t('sleep.off'), null),
+      ...SLEEP_MINUTES.map((minutes) => item(t('sleep.minutes', { n: minutes }), minutes)),
+      item(t('sleep.chapter'), SLEEP_AT_CHAPTER),
+    ]);
+  });
+  const showSleep = (view) => {
+    sleeping = view;
+    const says = !view ? '' : view.chosen === SLEEP_AT_CHAPTER ? t('sleep.chapter') : t('sleep.left', { n: view.left });
+    // The end of a chapter has no number to show: the colour of the button says the timer is on.
+    sleepLeft.textContent = view?.left ? says : '';
+    sleep.setAttribute('aria-pressed', String(Boolean(view)));
+    named(sleep, says ? `${t('sleep.title')}: ${says}` : t('sleep.title'));
+  };
   const voiceZone = made('div', 'speech-voice-zone');
-  voiceZone.append(loudness, voice);
+  voiceZone.append(loudness, sleep, voice);
 
   const follow = made('button', 'speech-follow');
   follow.setAttribute('data-action', FOLLOW);
@@ -251,7 +284,7 @@ export function createSpeechBar({ onCommand, onVoice, onRate = () => {}, onVolum
 
   return {
     show({ name: fileName, playing, rate: speed, rates = [speed], volume = 1, voices, voiceId, following, elsewhere = false,
-      waiting = false }) {
+      waiting = false, sleep: sleepView = null }) {
       const said = waiting ? 'translate.waiting' : elsewhere ? 'speech.elsewhere' : playing ? 'speech.reading' : 'speech.paused';
       status.textContent = t(said);
       name.textContent = fileName;
@@ -268,11 +301,14 @@ export function createSpeechBar({ onCommand, onVoice, onRate = () => {}, onVolum
       const toggle = buttons.get(TOGGLE);
       toggle.replaceChildren(icon(document, playing ? 'pause' : 'play'));
       named(toggle, t(playing ? 'speech.pause' : 'speech.resume'), 'Space');
+      showSleep(sleepView);
       follow.hidden = following;
       followLabel.textContent = t(FOLLOW);
       drawVoices(voices, voiceId);
       bar.hidden = false;
     },
+    /** Only the timer: the rest of the bar stays as it is, with a list of voices that can be open. */
+    showSleep,
     hide() {
       bar.hidden = true;
     },

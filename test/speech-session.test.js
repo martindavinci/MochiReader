@@ -1219,3 +1219,50 @@ test('a move of the reader takes the voice once it is over, not when the section
   assert.equal(moved, 1);
   assert.equal(engine.calls.length, 2);
 });
+
+test('the sleep timer pauses the voice when it ends, and counts only while it reads', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  let clock = 0;
+  t.mock.method(performance, 'now', () => clock);
+  const pass = (minutes) => {
+    clock += minutes * 60_000;
+    t.mock.timers.tick(1000);
+  };
+  const { session, bar, messages, handlers } = setup();
+  await session.start(fakeTab(TWO).entry);
+  await flush();
+  handlers().onSleep(5);
+  session.command('speech.toggle');
+  assert.deepEqual(bar.view.sleep, { chosen: 5, left: 5 });
+  pass(10);
+  session.command('speech.toggle');
+  await flush();
+  pass(4);
+  assert.equal(bar.view.playing, true);
+  pass(1);
+  assert.equal(bar.view.playing, false);
+  assert.equal(bar.view.sleep, null);
+  assert.equal(session.active(), true);
+  assert.deepEqual(messages, [en['sleep.ended']]);
+});
+
+test('the timer of the chapter stops at the first one that ends, and a new reading keeps none', async () => {
+  const run = setup();
+  const book = bookUnder([{}, {}, {}], ['<p>Uno è qui.</p>', '<p>Due è qui.</p>', '<p>Tre è qui.</p>']);
+  await run.session.start(book.entry);
+  await flush();
+  run.handlers().onSleep('chapter');
+  await readOn(run);
+  assert.deepEqual(run.engine.said, ['Uno è qui.']);
+  assert.equal(run.bar.view.sleep, null);
+  run.session.command('speech.toggle');
+  await flush();
+  run.engine.finish();
+  await flush();
+  assert.equal(run.engine.said.at(-1), 'Tre è qui.', 'only the first');
+  run.handlers().onSleep(30);
+  run.session.stop();
+  await run.session.start(fakeTab(TWO).entry);
+  await flush();
+  assert.equal(run.bar.view.sleep, null);
+});

@@ -18,6 +18,7 @@ import {
   bookProgress,
 } from '../app/readers/epub.js';
 import { HIGHLIGHT_RULE } from '../app/readers/epub-style.js';
+import { withHighlights } from './speech-fakes.js';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -1479,4 +1480,65 @@ test('a place knows its entry of the contents and the one at the top that holds 
   assert.ok(reader.chapterAt(range).top === top);
   view.getProgressOf = () => ({ tocItem: undefined });
   assert.deepEqual(reader.chapterAt(range), { entry: null, top: null });
+});
+
+/** A book of three sections, the second out of the reading order, that can be searched and gone through. */
+function searchableView(pages) {
+  const docs = pages.map((html) => {
+    const { document } = parseHTML(`<!doctype html><html><head></head><body>${html}</body></html>`);
+    withHighlights(document);
+    Object.defineProperty(document, 'contentType', { value: 'text/html' });
+    return document;
+  });
+  const view = speakingView();
+  let at = 0;
+  view.book.sections = docs.map((doc, index) => ({ linear: index === 1 ? 'no' : undefined, createDocument: async () => doc }));
+  view.renderer.getContents = () => [{ doc: docs[at], index: at }];
+  view.renderer.goTo = async ({ index, anchor }) => {
+    at = index;
+    view.renderer.anchored.push(anchor(docs[index]));
+  };
+  view.getProgressOf = (index) => ({ tocItem: { label: ` Part ${index} ` } });
+  return { view, docs };
+}
+
+test('a search goes through the sections in the reading order, past one that is damaged', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  const { view } = searchableView(['<p>Una casa e una CASA.</p>', '<p>casa</p>', '<p>La casa.</p>']);
+  const rangedParser = {
+    parseFromString: (markup) => {
+      const { document } = parseHTML(markup);
+      withHighlights(document);
+      return document;
+    },
+  };
+  const reader = makeReader(view, {
+    translation: { invoke: async () => null, target: 'en', parser: rangedParser, serializer: { serializeToString: (doc) => doc.toString() } },
+  });
+  const all = async () => {
+    const found = [];
+    for await (const part of reader.search('casa')) found.push(...part);
+    return found.map(({ section, nth, label }) => [section, nth, label]);
+  };
+  assert.deepEqual(await all(), [[0, 0, 'Part 0'], [0, 1, 'Part 0'], [2, 0, 'Part 2']]);
+  view.book.sections[0].createDocument = async () => {
+    throw new Error('damaged');
+  };
+  assert.deepEqual(await all(), [[2, 0, 'Part 2']]);
+});
+
+test('a result is gone to and marked, and the voice starts from its sentence', async () => {
+  const { view, docs } = searchableView(['<p>casa</p>', '', '<p>Prima. Poi la casa.</p>']);
+  const reader = makeReader(view, {});
+  reader.speakAt({ range: sentenceIn(view, 's1'), sentence: 4, follow: false });
+  await reader.showFound({ section: 2, nth: 0 }, 'casa');
+  const { highlights } = docs[2].defaultView.CSS;
+  assert.equal(highlights.get('mochi-find-now').ranges[0].startOffset, 14);
+  const text = docs[2].querySelector('p').firstChild;
+  const start = reader.speechStart();
+  assert.ok(start.node === text);
+  assert.deepEqual([start.offset, start.exact], [14, true]);
+  assert.equal(view.renderer.anchored[0].startOffset, 14);
+  reader.clearFound();
+  assert.equal(highlights.has('mochi-find-now'), false);
 });

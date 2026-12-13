@@ -21,6 +21,16 @@ const LAYOUT = 'data-mochi-layout';
 const STYLE = 'data-mochi-style';
 const TEXT_NODE = 3;
 
+/**
+ * What of a translated page a search leaves out, as a selector: the language that is not shown, and the note of a
+ * chapter on its way. `both` is for the layouts that show the two.
+ */
+export const NOT_SEARCHED = {
+  original: `[${TR_ATTR}]`,
+  translated: `[${ORIG_ATTR}]:not([${STRAY}]), [${PENDING}]`,
+  both: `[${PENDING}]`,
+};
+
 const isOurs = (el) => Boolean(el.closest(`[${TR_ATTR}]`));
 const originalOf = (block) => [...block.children].find((child) => child.hasAttribute(ORIG_ATTR)) ?? null;
 const translationOf = (block) => [...block.children].find((child) => child.hasAttribute(TR_ATTR)) ?? null;

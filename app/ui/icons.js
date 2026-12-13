@@ -10,6 +10,8 @@ const ICONS = {
   add: ['0 0 14 14', 1.5, '<path d="M7 2.5v9M2.5 7h9"/>'],
   alert: ['0 0 16 16', 1.4, '<path d="M8 2.2 14.3 13H1.7z"/><path d="M8 6.5v3"/><circle cx="8" cy="11.3" r=".5" fill="currentColor"/>'],
   back: ['0 0 14 14', 1.6, '<path d="M8.5 3 4.5 7l4 4"/>'],
+  // Keeps the place of an icon, in a menu where only one line has it.
+  blank: ['0 0 16 16', 1, ''],
   bookmark: ['0 0 16 16', 1.4, '<path d="M4.5 2.5h7v11L8 10.9l-3.5 2.6z"/>'],
   check: ['0 0 16 16', 1.4, '<path d="M3 8.5 6.3 11.6 13 4.6"/>'],
   chevron: ['0 0 12 12', 1.5, '<path d="M3 4.5 6 7.5l3-3"/>'],
@@ -26,16 +28,19 @@ const ICONS = {
   keyboard: ['0 0 16 16', 1.4, '<rect x="1.5" y="4" width="13" height="8.5" rx="1.5"/><path d="M4 7h.01M6.7 7h.01M9.3 7h.01M12 7h.01M5.5 10h5"/>'],
   lock: ['0 0 22 22', 1.5, '<rect x="4" y="9.5" width="14" height="9" rx="2"/><path d="M7 9.5V7a4 4 0 0 1 8 0v2.5"/><circle cx="11" cy="14" r="1" fill="currentColor"/>'],
   more: ['0 0 16 16', 1.4, '<circle cx="3.5" cy="8" r="1.2" fill="currentColor"/><circle cx="8" cy="8" r="1.2" fill="currentColor"/><circle cx="12.5" cy="8" r="1.2" fill="currentColor"/>'],
+  moon: ['0 0 16 16', 1.4, '<path d="M13.2 9.8A5.7 5.7 0 0 1 6.2 2.8a5.7 5.7 0 1 0 7 7z"/>'],
   mute: ['0 0 16 16', 1.4, '<path d="M2.5 6.2h2.3L8 3.4v9.2l-3.2-2.8H2.5z"/><path d="M10.5 6l4 4M14.5 6l-4 4"/>'],
   next: ['0 0 16 16', 1.4, `<rect x="11.3" y="3" width="1.7" height="10" rx=".8" ${DOT}/><path d="M3 3.3v9.4L10 8z" ${DOT}/>`],
   pause: ['0 0 16 16', 1.4, `<rect x="4" y="3" width="2.6" height="10" rx="1" ${DOT}/><rect x="9.4" y="3" width="2.6" height="10" rx="1" ${DOT}/>`],
   play: ['0 0 16 16', 1.4, `<path d="M5 2.8v10.4L13.2 8z" ${DOT}/>`],
   prev: ['0 0 16 16', 1.4, `<rect x="3" y="3" width="1.7" height="10" rx=".8" ${DOT}/><path d="M13 3.3v9.4L6 8z" ${DOT}/>`],
+  search: ['0 0 16 16', 1.4, '<circle cx="7" cy="7" r="4.5"/><path d="M10.4 10.4 14 14"/>'],
   sliders: ['0 0 16 16', 1.4, '<path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="10.5" cy="4.5" r="1.8" fill="var(--icon-fill, var(--bg))"/><circle cx="5.5" cy="11.5" r="1.8" fill="var(--icon-fill, var(--bg))"/>'],
   slower: ['0 0 12 12', 1.5, '<path d="M2.5 6h7"/>'],
   speaker: ['0 0 16 16', 1.4, `<path d="M2.5 6.2h2.3L8 3.4v9.2l-3.2-2.8H2.5z"/>${SPEAKER_WAVES}`],
   speaking: ['0 0 16 16', 1.4, `<path d="M2.5 6.2h2.3L8 3.4v9.2l-3.2-2.8H2.5z" ${DOT}/>${SPEAKER_WAVES}`],
   stop: ['0 0 14 14', 1.4, `<rect x="2.5" y="2.5" width="9" height="9" rx="1.8" ${DOT}/>`],
+  up: ['0 0 16 16', 1.6, '<path d="M8 13V3.5M4 7l4-4 4 4"/>'],
 };
 
 /**

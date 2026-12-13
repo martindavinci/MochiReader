@@ -7,6 +7,8 @@ import { catalogLanguage, modelsFor, versionFor } from './models.js';
 
 const ORIGINAL = 'original';
 const TRANSLATED = 'translated';
+const BOTH = 'both';
+const SINGLE = 'single';
 
 /**
  * @param {{key: string, sourceLang: string|null, target: string, layout: string, fixedLayout: boolean,
@@ -109,6 +111,17 @@ export function createReaderTranslation({
     async speechReady() {
       if (main !== TRANSLATED || !book) return;
       await Promise.all(shownDocs().map(({ doc, index }) => fill(doc, index)));
+    },
+    /** @returns {'original'|'translated'|'both'} What is there to read on screen: a name of `NOT_SEARCHED`. */
+    side: () => (!book || !main ? ORIGINAL : currentLayout === SINGLE ? main : BOTH),
+    /** Puts into a copy of a section, out of the page, the translation it already has. */
+    async translateCopy(doc, index) {
+      const texts = await book?.cached(index);
+      if (texts) applyTranslation(doc, texts, { lang: to });
+    },
+    /** Resolves once the sections on screen show the translation they already have: none is waited for. */
+    async shownReady() {
+      await Promise.all(shownDocs().filter(({ index }) => book?.known(index)).map(({ doc, index }) => fill(doc, index)));
     },
     want: (index) => book?.want(index),
     progress: () => book?.progress() ?? null,

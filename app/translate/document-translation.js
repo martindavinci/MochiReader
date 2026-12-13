@@ -9,6 +9,8 @@ import { detectLang } from '../speech/lang.js';
 
 const ORIGINAL = 'original';
 const TRANSLATED = 'translated';
+const BOTH = 'both';
+const SINGLE = 'single';
 // About a page of text a group: the first one on screen comes soon, and the cache keeps few files.
 const GROUP_CHARS = 4000;
 const STYLE_ID = 'mochi-document-translation';
@@ -190,6 +192,8 @@ export function createDocumentTranslation({
       currentLayout = name;
       if (book) style();
     },
+    /** @returns {'original'|'translated'|'both'} What is there to read on screen: a name of `NOT_SEARCHED`. */
+    side: () => (!book || !main ? ORIGINAL : currentLayout === SINGLE ? main : BOTH),
     /** Resolves once the text from the place on screen to the end has its translation, if the voice is to read it. */
     async speechReady() {
       if (main !== TRANSLATED || !book) return;

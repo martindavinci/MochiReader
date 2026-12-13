@@ -517,6 +517,22 @@ article[data-mochi-layout="columns"]:has([data-mochi-tr]) { max-width: calc(var(
 .bookmark-add .icon { flex: none; }
 .bookmark-none { margin: var(--space-2) var(--space-3) var(--space-3); color: var(--muted); }
 
+/* Finding words: a bar, and the results under it until one of them is gone to. */
+.find-bar { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 2px; height: 48px; padding: 0 var(--space-2) 0 var(--space-4); background: var(--raised); }
+.find-bar > .icon { flex: none; color: var(--accent); }
+.find-input { flex: 1; min-width: 0; height: 32px; margin: 0 var(--space-1); padding: 0 var(--space-2); border: 1px solid var(--line-strong); border-radius: var(--radius-s); background: var(--bg); color: var(--fg); font: 14px/1 var(--font-ui); }
+.find-count { flex: none; min-width: 3ch; padding: 0 var(--space-1); color: var(--muted); font: 12px/1 var(--font-ui-s); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.find-count.searching { opacity: .6; }
+.find-step { flex: none; display: grid; place-items: center; width: 28px; height: 32px; padding: 0; border: 0; border-radius: var(--radius-s); background: none; color: var(--fg); cursor: pointer; }
+.find-step:hover:not(:disabled) { background: var(--surface); }
+.find-step:disabled { opacity: .4; cursor: default; }
+.find-bar .panel-close { margin-left: 0; }
+.find.compact .panel-body, .find .panel-body:not(:has(.find-results > *)) { display: none; }
+.find-text { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow-wrap: anywhere; }
+.find-result[aria-current] { font-weight: 400; }
+.find-text mark { border-radius: 2px; background: light-dark(#c4def7, #2d4a68); color: light-dark(#24231f, #eef4fb); }
+.find-most { margin: var(--space-2) var(--space-3); color: var(--muted); font: 12px/1.4 var(--font-ui-s); }
+
 /* Options: a short form. Labels wrap above their control when there is no room. */
 .option-group { margin: var(--space-4) var(--space-3) var(--space-1); color: var(--muted); font: 600 11px/1 var(--font-ui-s); letter-spacing: .08em; text-transform: uppercase; }
 .panel-body > .option-group:first-child { margin-top: 0; }
@@ -884,6 +900,9 @@ sup a, a.footnote-ref, .footnote-ref a { padding: 0 .15em; text-decoration: none
 .speech-voice-zone { display: flex; align-items: center; gap: var(--space-1); }
 #speechbar .speech-loudness { flex: none; min-width: 32px; height: 32px; padding: 0; color: var(--muted); }
 #speechbar .speech-loudness:hover { color: var(--fg); }
+#speechbar .speech-sleep { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 32px; height: 32px; padding: 0 6px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#speechbar .speech-sleep:hover { color: var(--fg); }
+#speechbar .speech-sleep[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 
 /* Speed and volume, over the bar. */
 .speech-sound {
@@ -972,6 +991,10 @@ sup a, a.footnote-ref, .footnote-ref a { padding: 0 .15em; text-decoration: none
   text-decoration: underline;
 }
 
+/* What a search found, and the one it is on. Books have the same rules in their own style. */
+::highlight(mochi-find) { background-color: light-dark(#c4def7, #2d4a68); color: light-dark(#24231f, #eef4fb); }
+::highlight(mochi-find-now) { background-color: light-dark(#1f5fa8, #8ab8ec); color: light-dark(#ffffff, #1c1c1a); }
+
 /* The menu of the text. */
 .text-menu {
   position: fixed;
@@ -1018,6 +1041,8 @@ sup a, a.footnote-ref, .footnote-ref a { padding: 0 .15em; text-decoration: none
   :focus-visible, #panel :focus-visible, #speechbar :focus-visible { outline-color: Highlight; }
   ::highlight(mochi-tts) { background-color: Mark; color: MarkText; }
   ::highlight(mochi-tts-word) { background-color: Highlight; color: HighlightText; text-decoration: underline; }
+  ::highlight(mochi-find) { background-color: Mark; color: MarkText; }
+  ::highlight(mochi-find-now) { background-color: Highlight; color: HighlightText; }
   .tab.active { border-color: CanvasText; }
   #speechbar .speech-play { border: 1px solid ButtonText; }
 }

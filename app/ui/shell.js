@@ -49,6 +49,7 @@ const PANEL_RECENTS = 'recents';
 const PANEL_BOOKMARKS = 'bookmarks';
 const PANEL_DOCUMENT_BOOKMARKS = 'document-bookmarks';
 const PANEL_TOC = 'toc';
+const PANEL_SEARCH = 'search';
 const PANEL_OPTIONS = 'options';
 const PANEL_LICENSES = 'licenses';
 const PANEL_VOICE_HELP = 'voice-help';
@@ -72,8 +73,9 @@ const BACK = -1;
 const PAGE_ACTIONS = new Set(['scroll.page']);
 // What a focused button or list answers to itself, and so must not also act on the text behind it.
 const CONTROLS = 'button, select, input, #panel';
-// Where a paste is for the field, and not for the list of the recent files.
-const TEXT_FIELDS = 'input, textarea, [contenteditable]';
+// Where a paste is for the field, and not for the list of the recent files; and so are the keys that write.
+const TEXT_FIELDS = 'input:not([type="range"]):not([type="radio"]):not([type="checkbox"]), textarea, [contenteditable]';
+const ARROW_KEY = /^Arrow/;
 const CONTROL_KEYS = new Set([' ', '+', '-', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
 const MEDIA_KEY_PREFIX = 'Media';
 const LINK_SELECTOR = 'a[href]';
@@ -86,7 +88,7 @@ const SPEECH_COMMANDS = [
 ];
 // A key held down repeats. For these that is still what the reader wants; closing every tab is not.
 const REPEATING_ACTIONS = new Set([
-  'tab.next', 'text.bigger', 'text.smaller', 'block.prev', 'block.next', 'section.prev', 'section.next',
+  'tab.next', 'search.next', 'search.prev', 'text.bigger', 'text.smaller', 'block.prev', 'block.next', 'section.prev', 'section.next',
   'page.prev', 'page.next', 'scroll.page', 'speech.prevSentence', 'speech.nextSentence', 'speech.prevBlock',
   'speech.nextBlock', 'speech.prevSection', 'speech.nextSection', 'speech.slower', 'speech.faster',
 ]);
@@ -104,7 +106,12 @@ const panes = document.getElementById('panes');
 const home = document.getElementById('home');
 const toast = document.getElementById('toast');
 const panelHost = document.getElementById('panel');
-const panels = createPanels(panelHost, { onClose: () => closePanel() });
+const panels = createPanels(panelHost, {
+  onClose: () => closePanel(),
+  onLeave: (name) => {
+    if (name === PANEL_SEARCH) search?.closed();
+  },
+});
 const rowGuard = createRowGuard();
 const clickShield = createClickShield(document.body);
 let options = readOptions({});
@@ -124,6 +131,9 @@ let dropZone = null;
 let refusedZoneTimer = 0;
 /** @type {{watch: (doc: Document) => void}|null} */
 let fileDrops = null;
+/** What finds words in the document in front, once it has been asked for. */
+let search = null;
+let searchLoading = null;
 /** Reading aloud, once it has been asked for: everything it needs stays out of the first frame. */
 let speech = null;
 let speechLoading = null;
@@ -157,6 +167,7 @@ function moreMenuItems() {
     { label: t('tools.open'), glyph: 'folder', keys: 'Ctrl+O', run: pickFiles },
     { label: t('tools.recents'), glyph: 'clock', keys: 'Ctrl+R', run: () => showPanel(PANEL_RECENTS) },
     { label: t('tools.bookmarks'), glyph: 'bookmark', keys: 'Ctrl+B', run: () => showPanel(PANEL_BOOKMARKS) },
+    { label: t('find.title'), glyph: 'search', keys: 'Ctrl+F', disabled: !entry?.reader, run: () => openSearch() },
     { label: t('tools.contents'), glyph: 'contents', keys: 'Ctrl+T', disabled: !entry?.reader, run: () => showPanel(PANEL_TOC) },
     { label: t('tools.options'), glyph: 'sliders', keys: 'Ctrl+,', run: () => showPanel(PANEL_OPTIONS) },
     { label: t('tools.shortcuts'), glyph: 'keyboard', keys: 'F1', run: () => showPanel(PANEL_SHORTCUTS) },
@@ -184,6 +195,7 @@ function drawTabTools() {
   tabTools = createTabTools(tabRow, {
     onHome: showHomePage,
     onCount: (opener) => togglePanel(PANEL_TABS, opener),
+    onSearch: (opener) => (panels.current() === PANEL_SEARCH ? closePanel() : openSearch(opener)),
     onContents: (opener) => togglePanel(PANEL_TOC, opener),
     onBookmarks: (opener) => togglePanel(PANEL_DOCUMENT_BOOKMARKS, opener),
     onRead: toggleReading,
@@ -504,11 +516,53 @@ function loadSpeech() {
       onReading: () => drawTabBar(),
       wordsOn: () => options.speechWords !== 'off',
       stopsAtChapter: () => options.chapterStop === 'on',
+      refocus: focusText,
       soundOf: () => options.voiceSound,
     });
     return speech;
   });
   return speechLoading;
+}
+
+/** Takes a tab somewhere with `move`, and the voice there too if it is reading that tab. */
+async function moveWithVoice(entry, move) {
+  if (speech) await speech.moveReader(entry, move);
+  else await move();
+}
+
+function loadSearch() {
+  searchLoading ??= import('./search-panel.js').then(({ createSearch }) => {
+    search = createSearch(panelHost, {
+      onGo: (entry, match, query) => moveWithVoice(entry, () => entry.reader.showFound(match, query)),
+    });
+    return search;
+  });
+  return searchLoading;
+}
+
+/**
+ * The words to look for, under the bar or the button pressed. Asked for again, it takes other words.
+ * @param {Element} [opener]
+ * @param {{compact?: boolean}} [how] `compact` leaves the results folded.
+ */
+async function openSearch(opener, { compact = false } = {}) {
+  const entry = activeEntry();
+  if (!entry?.reader) return;
+  await loadSearch();
+  if (activeEntry() !== entry || !entry.reader) return;
+  if (panels.current() !== PANEL_SEARCH) {
+    panelOpener = null;
+    panels.show(PANEL_SEARCH);
+    placePanel(opener);
+    search.open(entry, { compact });
+  }
+  search.focus();
+}
+
+/** To the next or previous match, from the text too: the panel comes back folded, with the words looked for last. */
+async function stepSearch(delta) {
+  if (panels.current() !== PANEL_SEARCH) await openSearch(undefined, { compact: Boolean(search?.hasQuery()) });
+  if (panels.current() === PANEL_SEARCH) search.step(delta);
 }
 
 async function readAloud() {
@@ -628,9 +682,7 @@ async function openBook(doc, id, entry, savedPosition) {
 
 /** To the end of the chapter before, and the voice there too if it is reading this book. */
 async function goToPrevEnd(entry) {
-  const move = () => entry.reader.goToPrevEnd();
-  if (speech) await speech.moveReader(entry, move);
-  else await move();
+  await moveWithVoice(entry, () => entry.reader.goToPrevEnd());
 }
 
 /** The head, the arrows and the foot, around the frame of a book. Nothing here waits for them. */
@@ -1696,6 +1748,9 @@ const SHORTCUTS = {
   'panel.bookmarks': () => togglePanel(PANEL_BOOKMARKS),
   'panel.toc': () => togglePanel(PANEL_TOC),
   'panel.options': () => togglePanel(PANEL_OPTIONS),
+  'panel.search': () => openSearch(),
+  'search.next': () => stepSearch(FORWARD),
+  'search.prev': () => stepSearch(BACK),
   'panel.shortcuts': () => togglePanel(PANEL_SHORTCUTS),
   'panel.close': closePanel,
   'bookmark.toggle': toggleBookmark,
@@ -1719,6 +1774,9 @@ const SHORTCUTS = {
 function onKeyDown(event) {
   lastInputWasKey = true;
   const chord = { key: event.key, ctrl: event.ctrlKey, shift: event.shiftKey, alt: event.altKey };
+  // A key that writes, or goes through what is written, is for the field it is pressed in.
+  const writes = ARROW_KEY.test(event.key) || (event.key.length === 1 && !event.ctrlKey);
+  if (writes && event.target.closest?.(TEXT_FIELDS)) return;
   const kind = activeEntry()?.kind ?? '';
   const speaking = speech?.active() ?? false;
   const action = resolveKey(chord, { speaking, kind });

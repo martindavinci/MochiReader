@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Nothing of foliate-js loads until the first book opens: a Markdown file never pays for it.
 import { debounce, SAVE_DEBOUNCE_MS, SCROLL_KEYS } from '../core/position.js';
+import { createFoundMarks, findIn, rangeOf } from '../core/find.js';
 import { HIGHLIGHT_RULE, relativeDocumentSizes, relativeSizes } from './epub-style.js';
 import { drawBookmarkMark } from './bookmark-mark.js';
 import { epubKey, mainTitle } from './epub-key.js';
 import { isUnreadablePage, keepSectionsLoading, sectionPage, sectionType } from './epub-section.js';
 import { excerptOf } from './excerpt.js';
 import { detectLang, parseLangTag } from '../speech/lang.js';
-import { originalPoint } from '../translate/bilingual.js';
+import { NOT_SEARCHED, originalPoint } from '../translate/bilingual.js';
 import { createReaderTranslation } from '../translate/reader-translation.js';
 
 export { epubKey, mainTitle };
@@ -41,6 +42,9 @@ const PICTURES = 'img, svg, image';
 const TEXT_NODE = 3;
 // More text than an excerpt keeps (excerpt.js), so that it is never cut short by a run of spaces.
 const EXCERPT_SOURCE_CHARS = 400;
+// How far down a scrolled book the words found land: what is before them is there to read, and the search bar is above.
+const FOUND_ROOM_SHARE = 0.25;
+const VERTICAL_WRITING = /^vertical/;
 const SECTION_START = 0;
 const SECTION_END = 1;
 const FILE_NAME = /^.*\/|\.[^.]*$/g;
@@ -341,11 +345,11 @@ function textFrom(node, offset) {
  * A section as the frame shows it, whether or not it is on screen: what the translation works from.
  * @param {{sections: {createDocument: () => Promise<Document>}[]}} book
  */
-async function sectionSource(book, index, { parser = new DOMParser(), serializer = new XMLSerializer() } = {}) {
+async function sectionSource(book, index, { parser = new DOMParser(), serializer = new XMLSerializer(), fixed = false } = {}) {
   const doc = await book.sections[index].createDocument();
   const type = doc.contentType || 'application/xhtml+xml';
-  const page = await sectionPage(serializer.serializeToString(doc), type, { fixed: false, parser, serializer });
-  return parser.parseFromString(page, sectionType(type, false));
+  const page = await sectionPage(serializer.serializeToString(doc), type, { fixed, parser, serializer });
+  return parser.parseFromString(page, sectionType(type, fixed));
 }
 
 /**
@@ -359,7 +363,9 @@ export function makeReader(view, { key, title, onInput = () => {}, place = null,
   const sectionCallbacks = [];
   // A page only says where it starts, and a place inside it holds for as long as it stays on screen.
   const held = (at) => (at?.cfi
-    ? { cfi: at.cfi, sentence: at.sentence ?? FIRST_SENTENCE, page: view.lastLocation?.cfi, section: shownIndex(view) }
+    ? {
+      cfi: at.cfi, sentence: at.sentence ?? FIRST_SENTENCE, point: at.point ?? null, page: view.lastLocation?.cfi, section: shownIndex(view),
+    }
     : null);
   let holding = held(place);
   // The sentence the voice is on. While it reads this is the position, wherever the reader has scrolled to.
@@ -498,6 +504,98 @@ export function makeReader(view, { key, title, onInput = () => {}, place = null,
     holding = null;
   };
 
+  // The words looked for, as long as they are: each section that comes on screen has them marked.
+  const foundMarks = createFoundMarks();
+  let finding = null;
+  let foundNow = null;
+  // The pages of a fixed layout do not say which section they are: they say it once, as they load.
+  const loadedAs = new WeakMap();
+  const foundIn = (root) => findIn(root, finding, { skip: NOT_SEARCHED[translation?.side() ?? 'original'] });
+
+  /** @returns {Range|null} The place of the match gone to, if it is on the page. */
+  const markFound = () => {
+    let now = null;
+    foundMarks.show(shownDocs().map(({ doc, index }) => {
+      const ranges = foundIn(doc.body).map(rangeOf);
+      const section = index ?? loadedAs.get(doc) ?? view.renderer.index;
+      const here = (foundNow && section === foundNow.section && ranges[foundNow.nth]) || null;
+      now ??= here;
+      return { window: doc.defaultView, ranges, now: here };
+    }));
+    return now;
+  };
+  const markSectionFound = async () => {
+    await translation?.shownReady();
+    if (finding) markFound();
+  };
+  const onFoundSection = ({ detail }) => {
+    if (detail?.doc) loadedAs.set(detail.doc, detail.index);
+    if (finding) markSectionFound().catch((error) => console.warn(error));
+  };
+  view.addEventListener('load', onFoundSection);
+
+  const searchSection = async (index, query) => {
+    const doc = await sectionSource(view.book, index, { ...translating, fixed: Boolean(view.isFixedLayout) });
+    const side = translation?.side() ?? 'original';
+    if (side !== 'original') await translation.translateCopy(doc, index);
+    if (!doc.body) return [];
+    return findIn(doc.body, query, { skip: NOT_SEARCHED[side] }).map((found, nth) => ({
+      section: index,
+      at: index,
+      nth,
+      excerpt: found.excerpt,
+      label: view.getProgressOf?.(index, rangeOf(found))?.tocItem?.label?.trim() ?? '',
+    }));
+  };
+
+  async function* search(query) {
+    const { sections } = view.book;
+    for (let index = 0; index < sections.length; index += 1) {
+      if (sections[index].linear === NOT_IN_READING_ORDER) continue;
+      // A damaged section, or a picture in the reading order, has nothing to find: the search goes on past it.
+      yield await searchSection(index, query).catch((error) => {
+        console.warn(error);
+        return [];
+      });
+    }
+  }
+
+  const bringFound = async (range) => {
+    const { renderer } = view;
+    const page = range.startContainer.ownerDocument;
+    if (!renderer.scrolled || VERTICAL_WRITING.test(page.defaultView.getComputedStyle(page.body).writingMode)) {
+      await renderer.scrollToAnchor(range);
+      return;
+    }
+    const room = (renderer.end - renderer.start) * FOUND_ROOM_SHARE;
+    await renderer.scrollToAnchor(Math.max(range.getBoundingClientRect().top - room, 0) / renderer.viewSize);
+  };
+
+  const showFound = async (match, query) => {
+    finding = query;
+    foundNow = match;
+    leavePlace();
+    const rangeIn = (doc) => {
+      const found = foundIn(doc.body)[match.nth];
+      return found ? rangeOf(found) : SECTION_START;
+    };
+    const isElsewhere = () => view.isFixedLayout || shownIndex(view) !== match.section;
+    const moved = isElsewhere();
+    if (moved) await view.renderer.goTo({ index: match.section, anchor: rangeIn });
+    for (let left = BUSY_RETRIES; left > 0 && !view.isFixedLayout && isElsewhere(); left -= 1) {
+      await pause(BUSY_RETRY_MS);
+      await view.renderer.goTo({ index: match.section, anchor: rangeIn });
+    }
+    await translation?.shownReady();
+    // Another search, or its end, may have come meanwhile.
+    if (foundNow !== match) return;
+    const range = markFound();
+    if (!range) return;
+    if (!view.isFixedLayout && (moved || !onPage(range))) await bringFound(range);
+    const point = { node: range.startContainer, offset: range.startOffset };
+    holding = held({ cfi: placeOf(inBook(range)), point });
+  };
+
   const moveSection = (delta) => {
     const { renderer } = view;
     leavePlace();
@@ -574,6 +672,8 @@ export function makeReader(view, { key, title, onInput = () => {}, place = null,
     prevSpeechSection: () => prevSpeechSection(view),
     speechStart: () => {
       const at = placeHeld();
+      // Words found are inside a sentence, and the voice starts from that one.
+      if (at?.point?.node.isConnected) return { ...at.point, exact: true };
       const point = at && pointOf(at);
       if (point) return point;
       const page = view.lastLocation?.range;
@@ -599,6 +699,19 @@ export function makeReader(view, { key, title, onInput = () => {}, place = null,
     moveSection,
     goToPrevEnd,
     chapterAt,
+    search,
+    searchAt: () => shownIndex(view) ?? view.renderer.index ?? 0,
+    markFound: (query, match = null) => {
+      finding = query;
+      foundNow = match;
+      markFound();
+    },
+    showFound,
+    clearFound: () => {
+      finding = null;
+      foundNow = null;
+      foundMarks.clear();
+    },
     goLeft: () => view.goLeft(),
     goRight: () => view.goRight(),
     next: () => view.next(),
@@ -619,6 +732,7 @@ export function makeReader(view, { key, title, onInput = () => {}, place = null,
       view.removeEventListener('create-overlay', markSection);
       view.removeEventListener('draw-annotation', drawMark);
       view.removeEventListener('load', onTranslatedLoad);
+      view.removeEventListener('load', onFoundSection);
       translation?.close();
       closeView(view);
     },

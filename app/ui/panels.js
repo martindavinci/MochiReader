@@ -19,10 +19,16 @@ const DOUBLE_CLICK_MS = 500;
 /**
  * The one place panels show, over the text. Only one is open at a time, and none at the start.
  * @param {HTMLElement} host
- * @param {{onClose?: () => void}} [handlers] What the button in the head of a panel does.
+ * @param {{onClose?: () => void, onLeave?: (name: string) => void}} [handlers] `onClose` is what the button in the head of
+ *   a panel does, `onLeave` hears which panel has left, however it did.
  */
-export function createPanels(host, { onClose } = {}) {
+export function createPanels(host, { onClose, onLeave } = {}) {
   let current = null;
+  const become = (name) => {
+    const left = current;
+    current = name;
+    if (left && left !== name) onLeave?.(left);
+  };
   host.addEventListener('click', ({ target }) => {
     if (target.closest?.(CLOSE_BUTTON)) onClose?.();
   });
@@ -42,13 +48,13 @@ export function createPanels(host, { onClose } = {}) {
     current: () => current,
     /** @param {string} name Opens it empty: what it shows is drawn in `host`. */
     show(name) {
-      current = name;
+      become(name);
       host.replaceChildren();
       host.setAttribute(PANEL_ATTRIBUTE, name);
       host.hidden = false;
     },
     close() {
-      current = null;
+      become(null);
       host.replaceChildren();
       host.removeAttribute(PANEL_ATTRIBUTE);
       host.hidden = true;
@@ -379,6 +385,8 @@ const SHORTCUTS = [
     ['Esc', 'shortcuts.closePanel'],
   ]],
   ['shortcuts.reading', [
+    ['Ctrl+F', 'find.title'],
+    ['F3', 'shortcuts.findStep'],
     ['Ctrl+D', 'tools.bookmark'],
     ['Ctrl++', 'shortcuts.bigger'],
     ['Ctrl+-', 'shortcuts.smaller'],

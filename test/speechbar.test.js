@@ -224,3 +224,28 @@ test('a reading with no voice of its language shows only the other group', () =>
   const groups = [...document.querySelectorAll('.speech-voice optgroup')];
   assert.deepEqual(groups.map((group) => group.getAttribute('label')), [en['voices.otherLangs']]);
 });
+
+test('the sleep timer is chosen from a menu, and the bar says how long is left', async () => {
+  setLang('en');
+  const { document, window } = parseHTML(PAGE);
+  globalThis.document = document;
+  window.HTMLElement.prototype.focus = function focus() {};
+  const chosen = [];
+  const bar = createSpeechBar({ onCommand: () => {}, onVoice: () => {}, onSleep: (choice) => chosen.push(choice) });
+  bar.show({ ...VIEW, sleep: { chosen: 15, left: 12 } });
+  const button = document.querySelector('.speech-sleep');
+  assert.equal(button.textContent, '12 min');
+  assert.equal(button.getAttribute('aria-pressed'), 'true');
+  const pick = async (label) => {
+    button.dispatchEvent(new window.Event('click'));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    [...document.querySelectorAll('.text-menu button')].find(({ textContent }) => textContent === label).dispatchEvent(new window.Event('click'));
+  };
+  await pick('30 minutes');
+  await pick(en['sleep.chapter']);
+  await pick(en['sleep.off']);
+  assert.deepEqual(chosen, [30, 'chapter', null]);
+  bar.showSleep(null);
+  assert.equal(button.textContent, '');
+  assert.equal(button.getAttribute('aria-pressed'), 'false');
+});

@@ -129,3 +129,9 @@ test('the arrows turn the pages of a PDF as of an EPUB', () => {
   }
   assert.ok(resolveKey({ key: 'ArrowRight' }, { speaking: false, kind: 'pdf' }));
 });
+
+test('ctrl+f finds words, and f3 goes through the results', () => {
+  inEveryContext({ key: 'f', ctrl: true }, 'panel.search');
+  inEveryContext({ key: 'F3' }, 'search.next');
+  inEveryContext({ key: 'F3', shift: true }, 'search.prev');
+});

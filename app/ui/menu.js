@@ -10,11 +10,12 @@ const EDGE_PX = 8;
  * A short menu. It leaves with the focus, which a click anywhere takes, even in the frame of a book where no event of
  * the page can see it.
  * @param {Document} page
- * @param {{x: number, y: number, fromRight?: boolean}} at In the window of `page`. `fromRight`: `x` is its right edge.
+ * @param {{x: number, y: number, fromRight?: boolean, fromBottom?: boolean}} at In the window of `page`. `fromRight`: `x` is
+ *   its right edge, `fromBottom`: `y` is its lower one.
  * @param {{label: string, glyph?: string, keys?: string, disabled?: boolean, run: () => void}[]} items
  * @returns {HTMLElement}
  */
-export function openMenu(page, { x, y, fromRight = false }, items) {
+export function openMenu(page, { x, y, fromRight = false, fromBottom = false }, items) {
   page.querySelector(`.${MENU_CLASS}`)?.remove();
   const menu = page.createElement('div');
   menu.className = MENU_CLASS;
@@ -65,8 +66,9 @@ export function openMenu(page, { x, y, fromRight = false }, items) {
   // Laid out first, because it must stay on the window whatever its width in this language.
   const box = menu.getBoundingClientRect();
   const left = fromRight ? x - box.width : x;
+  const top = fromBottom ? y - box.height : y;
   menu.style.left = `${Math.max(EDGE_PX, Math.min(left, (window?.innerWidth ?? Infinity) - box.width - EDGE_PX))}px`;
-  menu.style.top = `${Math.max(EDGE_PX, Math.min(y, (window?.innerHeight ?? Infinity) - box.height - EDGE_PX))}px`;
+  menu.style.top = `${Math.max(EDGE_PX, Math.min(top, (window?.innerHeight ?? Infinity) - box.height - EDGE_PX))}px`;
   buttons.find((button) => !button.hasAttribute('disabled'))?.focus();
   return menu;
 }

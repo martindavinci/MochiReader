@@ -31,7 +31,8 @@ Double-click a file and read it, or have it read aloud. What you read never leav
 - Skips what sounds wrong when spoken: link addresses, source citations and frontmatter.
 - Remembers the last voice used for each language.
 - Books show their chapter, page and progress. A chapter reads as one long scroll by default, with the next one offered at its foot; pages, with arrows to turn them, are in Options. Previous chapter, at the foot too, goes back to the end of the chapter before.
-- Can stop reading at the end of each chapter, if you turn it on in Options; Resume goes on with the next one.
+- Can stop reading at the end of each chapter, if you turn it on in Options; Resume goes on with the next one. A sleep timer in the reading bar pauses the voice after some minutes, or at the end of the chapter.
+- Finds words in a document or a whole book, whatever their capitals and accents, with the results listed by chapter. In a translated book it searches the language shown.
 - Ctrl+V on the recent files makes a document of the text you copied, ready to open or be read aloud.
 - Table of contents, bookmarks with undo, and recent files, each a click away beside the tabs. The bookmark button lists the bookmarks of the document being read and adds one where you are.
 - The text runs at its usual width, or wider for a large screen; a translation side by side gets twice the room.
@@ -100,6 +101,8 @@ A text you paste on the recent files is kept as a file in `%APPDATA%\io.github.m
 | `Ctrl++` / `Ctrl+-` | Bigger / smaller text |
 | `Ctrl+D` | Add or remove a bookmark |
 | `Ctrl+B` / `Ctrl+T` / `Ctrl+R` | Bookmarks / table of contents / recent files |
+| `Ctrl+F` | Find words |
+| `F3` / `Shift+F3` | Next / previous result |
 | `Ctrl+V` | Add the copied text to the recent files, on the home page or in their panel |
 | `Ctrl+,` | Options |
 | `F1` | All the shortcuts |

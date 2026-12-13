@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { parseHTML } from 'linkedom';
 import { openMarkdown, LARGE_DOC_CHARS } from '../app/readers/markdown.js';
 import { SAVE_DEBOUNCE_MS } from '../app/core/position.js';
+import { FakeRange, withHighlights } from './speech-fakes.js';
 
 const HTML = [
   '<h1 data-sourcepos="1:1-1:6">Titolo</h1>',
@@ -836,4 +837,63 @@ test('a document its translation cannot handle offers none', () => {
   const { reader } = setup();
   reader.setTranslation({ available: false, lang: () => null, close() {} });
   assert.equal(reader.translation, null);
+});
+
+async function foundBy(reader, query) {
+  const found = [];
+  for await (const part of reader.search(query)) found.push(...part);
+  return found;
+}
+
+test('a search finds the words with their line and heading, and going to one starts the voice from its sentence', async () => {
+  const { document, host, reader, blocks } = setup({ scrollTop: 0 });
+  withHighlights(document);
+  // Out of sight at the bottom.
+  document.createRange = () => Object.assign(new FakeRange(), { box: { top: 800, bottom: 820, width: 10, height: 20 } });
+  const found = await foundBy(reader, 'BRANO');
+  assert.deepEqual(found.map(({ at, label, nth, section }) => [at, label, nth, section]), [
+    [3, 'Titolo', 0, 0], [5, 'Titolo', 1, 0], [9, 'Titolo', 2, 0],
+  ]);
+  await reader.showFound(found[1], 'BRANO');
+  assert.equal(reader.position().line, 5);
+  const start = reader.speechStart();
+  assert.ok(start.node === blocks[2].firstChild);
+  assert.deepEqual([start.offset, start.exact], [8, true]);
+  assert.ok(host.scrollTop > 0);
+  const { highlights } = document.defaultView.CSS;
+  assert.equal(highlights.get('mochi-find').ranges.length, 3);
+  assert.ok(highlights.get('mochi-find-now').ranges[0].startContainer === blocks[2].firstChild);
+  host.dispatchEvent(new document.defaultView.Event('wheel'));
+  assert.equal(reader.speechStart().exact, undefined, 'moving on by hand lets go of it');
+  reader.clearFound();
+  assert.equal(highlights.size, 0);
+});
+
+test('words in a closed part of the document open it', async () => {
+  const { document, reader } = setup({ html: '<details data-sourcepos="1:1-3:1"><summary>Altro</summary><p data-sourcepos="2:1-2:9">nascosto</p></details>', headings: [] });
+  withHighlights(document);
+  const [match] = await foundBy(reader, 'nascosto');
+  await reader.showFound(match, 'nascosto');
+  assert.ok(document.querySelector('details').hasAttribute('open'));
+});
+
+test('a search that ends before it could mark anything marks nothing', async () => {
+  const { document, reader } = setup();
+  withHighlights(document);
+  const marking = reader.markFound('brano');
+  reader.clearFound();
+  await marking;
+  assert.equal(document.defaultView.CSS.highlights.size, 0);
+});
+
+test('of a translated document the language shown is searched', async () => {
+  const { document, reader } = setup({ html: '<p data-sourcepos="1:1-1:9"><span data-mochi-orig>The house</span><span data-mochi-tr>La casa</span></p>', headings: [] });
+  withHighlights(document);
+  let side = 'translated';
+  reader.setTranslation({ available: true, side: () => side, close: () => {} });
+  assert.deepEqual([(await foundBy(reader, 'casa')).length, (await foundBy(reader, 'house')).length], [1, 0]);
+  side = 'original';
+  assert.deepEqual([(await foundBy(reader, 'casa')).length, (await foundBy(reader, 'house')).length], [0, 1]);
+  side = 'both';
+  assert.deepEqual([(await foundBy(reader, 'casa')).length, (await foundBy(reader, 'house')).length], [1, 1]);
 });

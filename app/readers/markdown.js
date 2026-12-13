@@ -148,12 +148,15 @@ export function openMarkdown(doc, host) {
   let translation = null;
   let heldLayout = null;
   let heldSentence = FIRST_SENTENCE;
+  // Inside the block held, the words a search went to.
+  let heldPoint = null;
   // The sentence the voice is on. While it reads this is the position, wherever the reader has scrolled to.
   let spoken = null;
 
   const letGo = () => {
     held = null;
     heldSentence = FIRST_SENTENCE;
+    heldPoint = null;
     heldLayout?.disconnect();
     heldLayout = null;
     MOVE_INPUTS.forEach((type) => host.removeEventListener(type, onMoveInput));
@@ -225,6 +228,62 @@ export function openMarkdown(doc, host) {
     sentence: spoken?.sentence ?? heldSentence,
   });
 
+  const roots = () => (article.classList.contains('large') ? [...article.children] : [article]);
+
+  // What finds words, from the first search on.
+  let finder = null;
+  /** The words marked now. A search that ended while its module was loading marks nothing. */
+  let finding = null;
+  const loadFinder = async () => {
+    const { createDocumentSearch } = await import('./document-search.js');
+    await filled;
+    finder ??= createDocumentSearch({
+      article, roots, headings, lineOf: lineOrNone, side: () => translation?.side() ?? 'original',
+    });
+    return finder;
+  };
+
+  async function* search(query) {
+    const { search: searchParts } = await loadFinder();
+    for (const matches of searchParts(query)) {
+      if (destroyed) return;
+      yield matches;
+    }
+  }
+
+  const markFound = async (query, match) => {
+    finding = query;
+    await loadFinder();
+    return destroyed || finding !== query ? null : finder.mark(query, match);
+  };
+
+  const showFound = async (match, query) => {
+    const found = await markFound(query, match);
+    if (!found) return;
+    const { range, block } = found;
+    const { startContainer: node, startOffset: offset } = range;
+    for (let closed = node.parentElement.closest('details'); closed; closed = closed.parentElement.closest('details')) {
+      closed.setAttribute('open', '');
+    }
+    const { top, bottom } = range.getBoundingClientRect();
+    const pane = host.getBoundingClientRect();
+    if (top < pane.top + coveredAtTop() || bottom > pane.bottom) {
+      // The block first, which a part off screen is laid out for; then the words, which can be far down in it.
+      block?.scrollIntoView({ block: 'center' });
+      bringIntoView(range);
+    }
+    spoken = null;
+    letGo();
+    held = block;
+    heldPoint = { node, offset };
+    waitForMove();
+  };
+
+  const clearFound = () => {
+    finding = null;
+    finder?.clear();
+  };
+
   const notifyMove = debounce(() => {
     const at = position();
     moveCallbacks.forEach((callback) => callback(at));
@@ -277,8 +336,7 @@ export function openMarkdown(doc, host) {
     },
     speechRoots: async () => {
       await filled;
-      const isLarge = article.classList.contains('large');
-      return (isLarge ? [...article.children] : [article]).map((root) => ({ root, section: null }));
+      return roots().map((root) => ({ root, section: null }));
     },
     onMove: (callback) => moveCallbacks.push(callback),
     onInput: (callback) => {
@@ -289,6 +347,7 @@ export function openMarkdown(doc, host) {
     nextSpeechSection: async () => false,
     prevSpeechSection: async () => false,
     speechStart: () => {
+      if (!spoken && heldPoint?.node.isConnected) return { ...heldPoint, exact: true };
       const { line, sentence } = position();
       return { line, sentence };
     },
@@ -328,6 +387,13 @@ export function openMarkdown(doc, host) {
       }
       for (const block of marked) block.setAttribute('data-bookmark', '');
     },
+    search,
+    searchAt: () => position().line,
+    markFound: async (query, match) => {
+      await markFound(query, match);
+    },
+    showFound,
+    clearFound,
     moveBlock: (delta) => step(landingBlocks, delta),
     moveSection: (delta) => step(headingBlocks, delta),
     destroy: () => {

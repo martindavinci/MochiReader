@@ -1877,3 +1877,26 @@ test('a paste with no text says so, and with a document in front only its panel 
   assert.equal(shell.state.pasted.length, 1);
   assert.equal(shell.state.pasted[0].markdown, false);
 });
+
+test('Ctrl+F finds words in the document, and the keys that write stay with the words', async () => {
+  const shell = await startShell(async (path) => longDoc(path), { options: { language: 'en' } });
+  await shell.press('f', { ctrl: true });
+  assert.equal(shell.panel().hidden, true, 'nothing to search yet');
+  withHighlights(shell.document, shell.window);
+  await shell.openPaths([PATH_A]);
+  await shell.press('f', { ctrl: true });
+  for (let turn = 0; turn < BOOK_TURNS; turn += 1) await shell.settled();
+  const input = shell.panel().querySelector('.find-input');
+  assert.ok(input);
+  const typed = await shell.press('?', { shift: true, target: input });
+  assert.equal(typed.defaultPrevented, false);
+  assert.ok(shell.panel().querySelector('.find-input') === input, 'the shortcuts stay closed');
+  input.value = 'testo 5';
+  input.dispatchEvent(new shell.window.Event('input'));
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  assert.equal(shell.panel().querySelectorAll('.find-result').length, 1);
+  assert.equal(shell.window.CSS.highlights.get('mochi-find').ranges.length, 1);
+  await shell.press('Escape', { target: input });
+  assert.equal(shell.panel().hidden, true);
+  assert.equal(shell.window.CSS.highlights.size, 0);
+});
