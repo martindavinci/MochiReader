@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.9.7] - 2026-12-13
+
+### Added
+
+- Highlights with notes, in documents and books. Select some text and press Ctrl+H, or choose one of four colours from the menu of the right button. The panel lists them in the order of the text, with a note for each; the same menu on a highlight changes its colour, opens its note or takes it away. Export as Markdown saves them all in one file, under their chapters. A document that changes on disk keeps them, as long as their text is still there. Only the original text can be highlighted, not its translation.
+- EPUB books that come with a recording (media overlays) are read by it, with the passage marked as it goes. It is the first voice of the list for that book; another one can be chosen at any time, and takes over if the recording cannot be played.
+- Font, line spacing and alignment of the text, in Options, for documents and books. A book can also keep its own fonts. Passages a book centres stay centred.
+
 ## [0.9.6] - 2026-12-13
 
 ### Added

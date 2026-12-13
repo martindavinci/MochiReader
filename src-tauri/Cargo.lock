@@ -2203,7 +2203,7 @@ dependencies = [
 
 [[package]]
 name = "mochireader"
-version = "0.9.6"
+version = "0.9.7"
 dependencies = [
  "ammonia",
  "cc",
