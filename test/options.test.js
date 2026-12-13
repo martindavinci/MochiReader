@@ -77,6 +77,7 @@ test('saved options come back', () => {
   const saved = {
     theme: 'dark', textSize: 22, sourceMode: 'name', speechWords: 'off', chapterStop: 'on', voiceSound: 'warm', epubView: 'scrolled', language: 'it',
     translationLayout: 'interleaved', translationTarget: 'de', textWidth: 'wide',
+    textFont: 'serif', lineHeight: 'loose', textAlign: 'justify',
   };
   assert.deepEqual(readOptions(saved), saved);
 });
@@ -242,4 +243,14 @@ test('the voices end with a button that plays the sound chosen, when asked for',
   assert.equal(heard, 1);
   renderVoiceOptions(host, {});
   assert.equal(host.querySelector('.voice-listen'), null);
+});
+
+test('the face, the spacing and the alignment go in variables only when chosen', () => {
+  const { root } = page();
+  const value = (name) => root.style.getPropertyValue(name) || '';
+  applyOptions({ ...DEFAULT_OPTIONS, textFont: 'serif', lineHeight: 'tight', textAlign: 'justify' }, root);
+  assert.match(value('--text-face'), /Sitka/);
+  assert.deepEqual(['--text-leading', '--text-align', '--text-hyphens'].map(value), ['1.4', 'justify', 'auto']);
+  applyOptions(DEFAULT_OPTIONS, root);
+  assert.deepEqual(['--text-face', '--text-leading', '--text-align', '--text-hyphens'].map(value), ['', '', '', '']);
 });

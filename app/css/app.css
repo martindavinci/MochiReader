@@ -533,6 +533,28 @@ article[data-mochi-layout="columns"]:has([data-mochi-tr]) { max-width: calc(var(
 .find-text mark { border-radius: 2px; background: light-dark(#c4def7, #2d4a68); color: light-dark(#24231f, #eef4fb); }
 .find-most { margin: var(--space-2) var(--space-3); color: var(--muted); font: 12px/1.4 var(--font-ui-s); }
 
+/* The passages marked by the reader, each with its colour and its note. */
+[data-color="yellow"] { --mark: light-dark(#f2d21b, #c9b22e); }
+[data-color="green"] { --mark: light-dark(#6fc463, #62ab66); }
+[data-color="blue"] { --mark: light-dark(#6aa9ec, #5f97d3); }
+[data-color="pink"] { --mark: light-dark(#ee7fae, #cf6d98); }
+.highlight { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: start; margin: 2px 0; border-left: 3px solid var(--mark); border-radius: 2px var(--radius-s) var(--radius-s) 2px; }
+.highlight:hover, .highlight:has(.highlight-editor) { background: var(--surface); }
+.highlight-open { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 8px var(--space-2) 8px var(--space-3); border: 0; border-radius: var(--radius-s); background: none; color: inherit; text-align: left; cursor: pointer; }
+.highlight-text { display: -webkit-box; overflow: hidden; font: 15px/1.45 var(--font-book); overflow-wrap: anywhere; white-space: pre-line; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
+.highlight-note { font: 13px/1.45 var(--font-ui); overflow-wrap: anywhere; white-space: pre-wrap; }
+.highlight-about { max-width: 100%; overflow: hidden; color: var(--muted); font: 12px/1.3 var(--font-ui-s); text-overflow: ellipsis; white-space: nowrap; }
+.highlight-button { display: grid; place-items: center; width: 28px; height: 28px; margin: 4px 2px 0 0; padding: 0; border: 0; border-radius: var(--radius-s); background: none; color: var(--muted); cursor: pointer; }
+.highlight-button:hover { background: var(--surface-2); color: var(--fg); }
+.highlight-editor { grid-column: 1 / -1; padding: 0 var(--space-3) var(--space-3); }
+.highlight-note-field { display: block; width: 100%; min-height: 72px; padding: var(--space-2); border: 1px solid var(--line-strong); border-radius: var(--radius-s); background: var(--bg); color: var(--fg); font: 14px/1.45 var(--font-ui); resize: vertical; }
+.highlight-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-top: var(--space-2); }
+.highlight-colors, .menu-choices { display: flex; align-items: center; gap: 10px; }
+.mark-dot, .text-menu .mark-dot { flex: none; width: 22px; min-height: 22px; height: 22px; padding: 0; border: 1px solid var(--line-strong); border-radius: 50%; background: var(--mark); cursor: pointer; }
+.mark-dot[aria-pressed="true"], .text-menu .mark-dot[aria-checked="true"] { box-shadow: 0 0 0 2px var(--raised), 0 0 0 4px var(--fg); }
+.text-menu .menu-choices { min-height: 38px; padding: 0 12px; }
+.text-menu .mark-dot:not(:disabled):hover, .text-menu .mark-dot:focus-visible { background: var(--mark); }
+
 /* Options: a short form. Labels wrap above their control when there is no room. */
 .option-group { margin: var(--space-4) var(--space-3) var(--space-1); color: var(--muted); font: 600 11px/1 var(--font-ui-s); letter-spacing: .08em; text-transform: uppercase; }
 .panel-body > .option-group:first-child { margin-top: 0; }
@@ -682,7 +704,9 @@ body:has(#speechbar:not([hidden])) #toast { bottom: calc(var(--speechbar-height)
 article {
   max-width: var(--measure);
   margin: 0 auto;
-  font: 400 var(--text-size, 18px)/1.65 var(--font-text);
+  font: 400 var(--text-size, 18px)/var(--text-leading, 1.65) var(--text-face, var(--font-text));
+  text-align: var(--text-align, start);
+  hyphens: var(--text-hyphens, manual);
   padding: 2.75rem var(--article-pad-x) 6rem;
   overflow-wrap: break-word;
   text-wrap: pretty;
@@ -717,7 +741,7 @@ table[data-split], table[data-continued] { display: table; width: var(--wide); t
 /* A part clips what leaves it, and a table may leave it on both sides. */
 article.large > .part:has(table) { content-visibility: visible; }
 
-h1, h2, h3, h4, h5, h6 { margin: 1.8em 0 .5em; font-family: var(--font-display); font-weight: 600; line-height: 1.25; text-wrap: balance; }
+h1, h2, h3, h4, h5, h6 { margin: 1.8em 0 .5em; font-family: var(--font-display); font-weight: 600; line-height: 1.25; text-align: start; text-wrap: balance; hyphens: manual; }
 article > :first-child, article > .part:first-child > :first-child { margin-top: 0; }
 h1 { font-size: 1.75em; font-weight: 650; line-height: 1.2; letter-spacing: -.01em; }
 h2 { font-size: 1.35em; letter-spacing: -.005em; }
@@ -796,9 +820,9 @@ blockquote {
   padding: .05em 0 .05em 1.1em;
   border-left: 2px solid var(--line-strong);
   color: var(--fg);
-  font-family: var(--font-book);
+  font-family: var(--text-face, var(--font-book));
   font-size: 1.06em;
-  line-height: 1.6;
+  line-height: var(--text-leading, 1.6);
 }
 
 /* A table takes the room its columns ask for, beyond the text if it must, centred on it; past that it scrolls. */
@@ -992,6 +1016,12 @@ sup a, a.footnote-ref, .footnote-ref a { padding: 0 .15em; text-decoration: none
 }
 
 /* What a search found, and the one it is on. Books have the same rules in their own style. */
+/* The passages the reader marks, under the voice and the search. Books have the same colours (readers/epub-style.js). */
+::highlight(mochi-mark-yellow) { background-color: light-dark(#fff07a, #5f5610); }
+::highlight(mochi-mark-green) { background-color: light-dark(#c5ecbd, #2b5231); }
+::highlight(mochi-mark-blue) { background-color: light-dark(#c9e0fb, #27476b); }
+::highlight(mochi-mark-pink) { background-color: light-dark(#fbcfe0, #693350); }
+::highlight(mochi-mark-noted) { text-decoration: underline dotted 2px; }
 ::highlight(mochi-find) { background-color: light-dark(#c4def7, #2d4a68); color: light-dark(#24231f, #eef4fb); }
 ::highlight(mochi-find-now) { background-color: light-dark(#1f5fa8, #8ab8ec); color: light-dark(#ffffff, #1c1c1a); }
 

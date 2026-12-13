@@ -34,7 +34,7 @@ export function createPanels(host, { onClose, onLeave } = {}) {
   });
   host.addEventListener('keydown', (event) => {
     const step = STEP_KEYS[event.key];
-    if (!step || event.target.closest?.('select, input')) return;
+    if (!step || event.target.closest?.('select, input, textarea')) return;
     const rows = [...host.querySelectorAll(ROW_CONTROL)];
     if (rows.length === 0) return;
     event.preventDefault();
@@ -388,6 +388,7 @@ const SHORTCUTS = [
     ['Ctrl+F', 'find.title'],
     ['F3', 'shortcuts.findStep'],
     ['Ctrl+D', 'tools.bookmark'],
+    ['Ctrl+H', 'highlights.add'],
     ['Ctrl++', 'shortcuts.bigger'],
     ['Ctrl+-', 'shortcuts.smaller'],
     ['← →', 'shortcuts.page'],

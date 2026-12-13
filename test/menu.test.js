@@ -88,3 +88,26 @@ test('an item names its key, and one that cannot be chosen says so', () => {
   assert.ok(button.hasAttribute('disabled'));
   assert.ok(button.querySelector('svg'));
 });
+
+test('a row of colours is gone through with the arrows, and says which one is there', () => {
+  const { document, window, focused } = setup();
+  const chosen = [];
+  const choice = (color, current = false) => ({ color, label: color, current, run: () => chosen.push(color) });
+  openMenu(document, { x: 1, y: 2 }, [item('First'), { label: 'Colours', choices: [choice('yellow'), choice('pink', true)] }, item('Last')]);
+  const row = document.querySelector('.menu-choices');
+  assert.equal(row.getAttribute('aria-label'), 'Colours');
+  const [yellow, pink] = row.children;
+  assert.deepEqual([yellow, pink].map((dot) => dot.getAttribute('aria-checked')), ['false', 'true']);
+  const press = (target, key) => {
+    const event = new window.Event('keydown', { bubbles: true, cancelable: true });
+    event.key = key;
+    target.dispatchEvent(event);
+  };
+  press(yellow, 'ArrowRight');
+  assert.ok(focused.at(-1) === pink);
+  press(pink, 'ArrowDown');
+  assert.equal(focused.at(-1).textContent, 'Last');
+  pink.dispatchEvent(new window.Event('click'));
+  assert.deepEqual(chosen, ['pink']);
+  assert.equal(document.querySelector('.text-menu'), null);
+});

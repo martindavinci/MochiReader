@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { MARK_COLORS } from '../app/core/highlights.js';
 import {
   bookStyle,
   HIGHLIGHT_RULE,
-  relativeDocumentSizes,
   relativeSizes,
+  yieldingDocument,
+  yieldingStyle,
 } from '../app/readers/epub-style.js';
+
+const APP_CSS = readFileSync(new URL('../app/css/app.css', import.meta.url), 'utf8');
 
 test('the style of a book names its color scheme, its text size and the highlight', () => {
   const dark = bookStyle({ theme: 'dark', textSize: 20 }, false);
@@ -105,7 +110,7 @@ test('other lengths and other names are left alone', () => {
 test('in a document only its styles change, never its text', () => {
   const page = '<p style="color: red; font-size: 12pt">font-size: 12pt</p><style>a{font-size:24px}</style><code>font-size: 12pt</code>';
   assert.equal(
-    relativeDocumentSizes(page),
+    yieldingDocument(page),
     '<p style="color: red; font-size: 1rem">font-size: 12pt</p><style>a{font-size:1.5rem}</style><code>font-size: 12pt</code>',
   );
 });
@@ -114,4 +119,40 @@ test('book style sheets draw the word highlight', () => {
   assert.match(bookStyle({ theme: 'light', textSize: 20 }, false), /::highlight\(mochi-tts-word\) \{ background-color: #f5c451;/);
   assert.match(bookStyle({ theme: 'dark', textSize: 20 }, false), /::highlight\(mochi-tts-word\) \{ background-color: #8a6d22;/);
   assert.match(HIGHLIGHT_RULE, /::highlight\(mochi-tts-word\)/);
+});
+
+test('the face, the spacing and the alignment the reader chose go over those of the book', () => {
+  const style = (options) => bookStyle({ theme: 'light', textSize: 18, ...options }, false);
+  const plain = style({});
+  assert.equal(style({ textFont: 'normal', lineHeight: 'normal', textAlign: 'normal' }), plain);
+  assert.match(style({ textFont: 'sans' }), /body \{ font-family: "Segoe UI Variable Text"[^}]*!important; \}\nbody :is\(p, /);
+  const own = style({ textFont: 'own' });
+  assert.doesNotMatch(own, /font-family: [^;]* !important/);
+  assert.match(own, /:where\(html\) \{ font-family/, 'a book that names none has that of the house');
+  assert.match(style({ lineHeight: 'loose' }), /body \{ line-height: 2 !important; \}/);
+  assert.match(style({ textAlign: 'justify' }), /p, li, dd, blockquote \{ text-align: justify;/);
+  assert.match(style({ textAlign: 'left' }), /--mochi-justified: start/);
+  assert.doesNotMatch(plain, /--mochi-justified/);
+});
+
+test('text the book justifies can be left without, and what it centres stays', () => {
+  assert.equal(
+    yieldingStyle('p { text-align: justify; font-size: 16px } .c{text-align:center}'),
+    'p { text-align: var(--mochi-justified, justify); font-size: 1rem } .c{text-align:center}',
+  );
+  assert.equal(
+    yieldingDocument('<p style="text-align:justify !important">text-align: justify</p>'),
+    '<p style="text-align:var(--mochi-justified, justify) !important">text-align: justify</p>',
+  );
+});
+
+test('the passages marked have their colours, in the theme of the page', () => {
+  const light = bookStyle({ theme: 'light', textSize: 18 }, false);
+  const dark = bookStyle({ theme: 'dark', textSize: 18 }, false);
+  for (const color of MARK_COLORS) {
+    const rule = new RegExp(`::highlight\\(mochi-mark-${color}\\) \\{ background-color: (#\\w+); \\}`);
+    assert.notEqual(rule.exec(light)[1], rule.exec(dark)[1]);
+    assert.ok(HIGHLIGHT_RULE.includes(`mochi-mark-${color}`));
+    assert.ok(APP_CSS.includes(`::highlight(mochi-mark-${color}) { background-color: light-dark(${rule.exec(light)[1]}, ${rule.exec(dark)[1]}); }`));
+  }
 });

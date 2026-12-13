@@ -56,6 +56,8 @@ class PageText {
   shown = [];
 
   breakHere() {
+    // A space before the end of a block is not part of its text.
+    if (this.units.at(-1) === SPACE) [this.units, this.nodes, this.starts, this.ends, this.shown].forEach((list) => list.pop());
     if (this.units.length === 0 || this.units.at(-1) === BREAK) return;
     this.#push(BREAK, null, 0, 0, '');
   }
@@ -108,6 +110,37 @@ function readPage(root, skip) {
     node = node === root ? null : node.nextSibling;
   }
   return text;
+}
+
+/**
+ * @param {Element} root
+ * @param {{skip?: string|null}} [options]
+ * @returns {string} Its text as it is written, with its spaces as they show: a block on each line.
+ */
+export function textOf(root, { skip = null } = {}) {
+  const { units, shown } = readPage(root, skip);
+  return units.map((unit, index) => (unit === BREAK ? BREAK : shown[index])).join('').trim();
+}
+
+/**
+ * @param {Element} root
+ * @param {string[]} passages From `textOf`: each can go across blocks.
+ * @param {{skip?: string|null}} [options]
+ * @returns {{start: Point, end: Point}[][]} Where each one is in the page, every time it comes.
+ */
+export function findPassages(root, passages, { skip = null } = {}) {
+  const { units, nodes, starts, ends } = readPage(root, skip);
+  const text = units.join('');
+  return passages.map((passage) => {
+    const needle = passage.split(BREAK).map(foldQuery).filter(Boolean).join(BREAK);
+    const found = [];
+    if (!needle) return found;
+    for (let at = text.indexOf(needle); at >= 0 && found.length < MOST_IN_PAGE; at = text.indexOf(needle, at + needle.length)) {
+      const last = at + needle.length - 1;
+      found.push({ start: { node: nodes[at], offset: starts[at] }, end: { node: nodes[last], offset: ends[last] } });
+    }
+    return found;
+  });
 }
 
 /**

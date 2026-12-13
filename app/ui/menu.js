@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Loads with the first menu, never with the first frame.
-import { icon } from './icons.js';
+import { icon, named } from './icons.js';
 
 const MENU_CLASS = 'text-menu';
 const STEP_KEYS = { ArrowDown: 1, ArrowUp: -1 };
+const CHOICE_STEP_KEYS = { ArrowRight: 1, ArrowLeft: -1 };
+const CHOICES_CLASS = 'menu-choices';
 const EDGE_PX = 8;
 
 /**
@@ -12,7 +14,9 @@ const EDGE_PX = 8;
  * @param {Document} page
  * @param {{x: number, y: number, fromRight?: boolean, fromBottom?: boolean}} at In the window of `page`. `fromRight`: `x` is
  *   its right edge, `fromBottom`: `y` is its lower one.
- * @param {{label: string, glyph?: string, keys?: string, disabled?: boolean, run: () => void}[]} items
+ * @param {({label: string, glyph?: string, keys?: string, disabled?: boolean, run: () => void}
+ *   |{label: string, choices: {color: string, label: string, current: boolean, run: () => void}[]})[]} items One with
+ *   `choices` is a row of colours.
  * @returns {HTMLElement}
  */
 export function openMenu(page, { x, y, fromRight = false, fromBottom = false }, items) {
@@ -31,7 +35,30 @@ export function openMenu(page, { x, y, fromRight = false, fromBottom = false }, 
     if (!relatedTarget || !menu.contains(relatedTarget)) leave();
   }
 
-  const buttons = items.map(({ label, glyph, keys, disabled, run }) => {
+  const choose = (run) => () => {
+    leave();
+    run();
+  };
+  const rowOfChoices = ({ label, choices }) => {
+    const row = page.createElement('div');
+    row.className = CHOICES_CLASS;
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-label', label);
+    row.append(...choices.map(({ color, label: name, current, run }) => {
+      const dot = page.createElement('button');
+      dot.className = 'mark-dot';
+      dot.setAttribute('role', 'menuitemradio');
+      dot.setAttribute('aria-checked', String(current));
+      dot.setAttribute('data-color', color);
+      named(dot, name);
+      dot.addEventListener('click', choose(run));
+      return dot;
+    }));
+    return row;
+  };
+  const rows = items.map((item) => {
+    if (item.choices) return rowOfChoices(item);
+    const { label, glyph, keys, disabled, run } = item;
     const button = page.createElement('button');
     button.setAttribute('role', 'menuitem');
     if (disabled) button.setAttribute('disabled', '');
@@ -46,21 +73,20 @@ export function openMenu(page, { x, y, fromRight = false, fromBottom = false }, 
       hint.textContent = keys;
       button.append(hint);
     }
-    button.addEventListener('click', () => {
-      leave();
-      run();
-    });
+    button.addEventListener('click', choose(run));
     return button;
   });
+  const buttons = rows.flatMap((row) => (row.className === CHOICES_CLASS ? [...row.children] : row));
   menu.addEventListener('keydown', (event) => {
-    const step = STEP_KEYS[event.key];
+    const isChoice = event.target.parentElement?.className === CHOICES_CLASS;
+    const step = STEP_KEYS[event.key] ?? (isChoice ? CHOICE_STEP_KEYS[event.key] : 0);
     if (!step) return;
     event.preventDefault();
     const usable = buttons.filter((button) => !button.hasAttribute('disabled'));
     usable[usable.indexOf(event.target) + step]?.focus();
   });
   menu.addEventListener('focusout', onFocusOut);
-  menu.append(...buttons);
+  menu.append(...rows);
   page.body.append(menu);
 
   // Laid out first, because it must stay on the window whatever its width in this language.

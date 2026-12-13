@@ -19,7 +19,7 @@ use docs::{Docs, OpenError, OpenedDoc, PendingPaths};
 use launch::{Launch, MeasureOpen};
 use pasted::PastedFolder;
 use serde_json::{json, Map, Value};
-use state::{AppState, Bookmark, Recent, Store};
+use state::{AppState, Bookmark, Highlight, Recent, Store};
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::Path;
@@ -28,6 +28,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use tauri_plugin_dialog::DialogExt;
 
 const MAIN_WINDOW: &str = "main";
 const SPEECH_SETTINGS: &str = "ms-settings:speech";
@@ -240,6 +241,43 @@ fn state_bookmark_count(key: String, store: State<'_, Store>) -> usize {
 #[tauri::command(async)]
 fn state_move_bookmarks(key: String, path: String, store: State<'_, Store>) {
     store.move_bookmarks(&key, &path);
+}
+
+#[tauri::command(async)]
+fn state_highlights(key: String, store: State<'_, Store>) -> Vec<Highlight> {
+    store.highlights(&key)
+}
+
+#[tauri::command(async)]
+fn state_save_highlight(highlight: Highlight, store: State<'_, Store>) {
+    store.save_highlight(highlight);
+}
+
+#[tauri::command(async)]
+fn state_remove_highlight(id: String, store: State<'_, Store>) {
+    store.remove_highlight(&id);
+}
+
+/// Asks where to save a text made by the page, and answers with the path; `None` if the reader changed their mind.
+#[tauri::command(async)]
+fn save_markdown_as(
+    name: String,
+    text: String,
+    window: WebviewWindow,
+) -> Result<Option<String>, String> {
+    let chosen = window
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .set_file_name(name)
+        .add_filter("Markdown", &["md"])
+        .blocking_save_file();
+    let Some(chosen) = chosen else {
+        return Ok(None);
+    };
+    let path = chosen.into_path().map_err(|error| error.to_string())?;
+    std::fs::write(&path, text).map_err(|error| error.to_string())?;
+    Ok(Some(path.to_string_lossy().into_owned()))
 }
 
 /// The licenses, as the app carries them. Read only when asked for, and decompressed away from the page.
@@ -627,6 +665,10 @@ pub fn run() {
             state_toggle_bookmark,
             state_move_bookmarks,
             state_bookmark_count,
+            state_highlights,
+            state_save_highlight,
+            state_remove_highlight,
+            save_markdown_as,
             close_ready,
             licenses_text,
             tts::tts_speak,

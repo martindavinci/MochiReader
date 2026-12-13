@@ -11,6 +11,8 @@
  * @property {() => Position} position Current point.
  * @property {(p: Position) => Promise<void>} goTo
  * @property {() => Promise<SpeechRoot[]>} speechRoots
+ * @property {{clips: (section: number) => Promise<import('./narration.js').Clip[]>}|null} [narration] The voice a book
+ *   brings with it, if it has one for the language being read.
  * @property {(cb: (p: Position) => void) => void} onMove
  * @property {(cb: (e: KeyboardEvent|MouseEvent) => void) => void} onInput Input the shell would not otherwise see.
  *   Markdown: `click` from the text and no `keydown`, because `keydown` already reaches the shell's document.
@@ -51,6 +53,11 @@
  * @property {(share: number) => void} [setWidth] How wide the text of a book runs, as a share of its usual width.
  * @property {(positions: Position[]) => void|Promise<void>} [showBookmarks] Marks the places of the document's bookmarks
  *   beside its text, in place of the ones marked before. The marks are only to be seen.
+ * @property {() => Promise<Selected|null>} selected The text selected, null if none is.
+ * @property {() => void} unselect Leaves no text selected.
+ * @property {(highlights: object[]) => Promise<string[]>} showHighlights Marks the passages kept for the document, in
+ *   place of the ones marked before, and answers with the ids of those that are no longer in it.
+ * @property {(node: Node, offset: number) => string|null} highlightAt The id of the passage marked at a point.
  * @property {() => void} [focus] Sends the keys to the text, if the shell cannot do it by focusing the pane.
  * @property {(node: Node, offset: number) => {position: Position, excerpt: string}|null} [placeAt] A place in the text as
  *   a bookmark would keep it.
@@ -66,6 +73,14 @@
  * @property {number} at Where it is: the section of a book, the source line of a document.
  * @property {{pre: string, match: string, post: string}} excerpt
  * @property {string} label The chapter or heading it is under, empty if none.
+ */
+
+/**
+ * @typedef {Object} Selected
+ * @property {Position|null} position Where it starts, for the state to keep; in a book, its end too. null for text that
+ *   is not in the document, as a translation is not.
+ * @property {string} [text] A block on each line.
+ * @property {string} [label] The chapter or heading it is under, empty if none.
  */
 
 /**

@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AUDIO_RATES } from '../app/speech/engine-audio.js';
-import { engineOf, isDownloaded, RoutedEngine } from '../app/speech/engine-router.js';
+import { BOOK_VOICE, engineOf, isDownloaded, RoutedEngine } from '../app/speech/engine-router.js';
 import { RATE_LEVELS } from '../app/speech/player.js';
 
 function fake(name, voices = []) {
@@ -121,4 +121,25 @@ test('kokoro voices are voices of the app, downloaded like piper ones', async ()
   assert.equal(engine.live('kokoro:if_sara'), true);
   assert.equal(engine.rates('kokoro:if_sara'), AUDIO_RATES);
   assert.equal(await engine.speak('Uno.', { voiceId: 'kokoro:if_sara' }), 'audio end');
+});
+
+test('the recordings of a book have an engine of their own, and tell when they fail', async () => {
+  const web = fake('web');
+  const audio = fake('audio');
+  const narration = { ...fake('narration'), released: 0, release() { this.released += 1; }, speak: async () => 'error' };
+  const engine = new RoutedEngine({ web, audio, narration });
+  const failed = [];
+  engine.onLiveError = ({ voiceId }) => failed.push(voiceId) > 0;
+  assert.equal(engineOf(BOOK_VOICE), 'book');
+  assert.equal(isDownloaded(BOOK_VOICE), false);
+  assert.equal(await engine.speak('', { voiceId: BOOK_VOICE }), 'stopped');
+  assert.deepEqual(failed, [BOOK_VOICE]);
+  engine.prepare('Due.', { voiceId: BOOK_VOICE });
+  assert.deepEqual([audio.prepared, narration.prepared], [[], []]);
+  engine.adjust({ rate: 2, volume: 0.5 });
+  assert.deepEqual(narration.adjusted, [['rate', 2], ['volume', 0.5]]);
+  assert.equal(engine.live(BOOK_VOICE), true);
+  assert.equal(engine.rates(BOOK_VOICE), AUDIO_RATES);
+  engine.release();
+  assert.equal(narration.released, 1);
 });

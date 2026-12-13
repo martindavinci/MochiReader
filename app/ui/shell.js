@@ -50,6 +50,9 @@ const PANEL_BOOKMARKS = 'bookmarks';
 const PANEL_DOCUMENT_BOOKMARKS = 'document-bookmarks';
 const PANEL_TOC = 'toc';
 const PANEL_SEARCH = 'search';
+const PANEL_HIGHLIGHTS = 'highlights';
+/** Options that change where each line of the text is. */
+const REFLOWING_OPTIONS = new Set(['textWidth', 'textFont', 'lineHeight', 'textAlign']);
 const PANEL_OPTIONS = 'options';
 const PANEL_LICENSES = 'licenses';
 const PANEL_VOICE_HELP = 'voice-help';
@@ -110,6 +113,7 @@ const panels = createPanels(panelHost, {
   onClose: () => closePanel(),
   onLeave: (name) => {
     if (name === PANEL_SEARCH) search?.closed();
+    if (name === PANEL_HIGHLIGHTS) highlights?.closed();
   },
 });
 const rowGuard = createRowGuard();
@@ -134,6 +138,10 @@ let fileDrops = null;
 /** What finds words in the document in front, once it has been asked for. */
 let search = null;
 let searchLoading = null;
+/** The passages marked, once a document has one or one can be marked. */
+let highlights = null;
+let highlightsLoading = null;
+let savedHighlightColor = null;
 /** Reading aloud, once it has been asked for: everything it needs stays out of the first frame. */
 let speech = null;
 let speechLoading = null;
@@ -167,6 +175,7 @@ function moreMenuItems() {
     { label: t('tools.open'), glyph: 'folder', keys: 'Ctrl+O', run: pickFiles },
     { label: t('tools.recents'), glyph: 'clock', keys: 'Ctrl+R', run: () => showPanel(PANEL_RECENTS) },
     { label: t('tools.bookmarks'), glyph: 'bookmark', keys: 'Ctrl+B', run: () => showPanel(PANEL_BOOKMARKS) },
+    { label: t('highlights.title'), glyph: 'marker', keys: 'Ctrl+H', disabled: !entry?.reader, run: () => showPanel(PANEL_HIGHLIGHTS) },
     { label: t('find.title'), glyph: 'search', keys: 'Ctrl+F', disabled: !entry?.reader, run: () => openSearch() },
     { label: t('tools.contents'), glyph: 'contents', keys: 'Ctrl+T', disabled: !entry?.reader, run: () => showPanel(PANEL_TOC) },
     { label: t('tools.options'), glyph: 'sliders', keys: 'Ctrl+,', run: () => showPanel(PANEL_OPTIONS) },
@@ -540,6 +549,43 @@ function loadSearch() {
   return searchLoading;
 }
 
+function loadHighlights() {
+  highlightsLoading ??= import('./highlights.js').then(({ createHighlights }) => {
+    highlights = createHighlights(panelHost, {
+      invoke,
+      activeEntry,
+      isShown: () => panels.current() === PANEL_HIGHLIGHTS,
+      showPanel: () => showPanel(PANEL_HIGHLIGHTS),
+      showToast,
+      focusText,
+      onOpen: openingRow(openBookmark),
+      guardRemoval: rowGuard.remove,
+      color: savedHighlightColor,
+    });
+    return highlights;
+  });
+  return highlightsLoading;
+}
+
+/** The passages marked in a document, once it is on the page. */
+async function showHighlights(entry) {
+  const { reader, key } = entry;
+  if (!key || !reader.showHighlights) return;
+  const kept = await invoke('state_highlights', { key });
+  if (!kept?.length) return;
+  const { keep } = await loadHighlights();
+  if (entry.reader === reader) await keep(entry, kept);
+}
+
+/** Marks the text selected, in the colour used last. With none selected, shows what is marked. */
+async function highlightSelection() {
+  const entry = activeEntry();
+  if (!entry?.reader || !entry.key) return;
+  const selected = await entry.reader.selected();
+  if (selected) await (await loadHighlights()).add(entry, selected);
+  else togglePanel(PANEL_HIGHLIGHTS);
+}
+
 /**
  * The words to look for, under the bar or the button pressed. Asked for again, it takes other words.
  * @param {Element} [opener]
@@ -587,7 +633,10 @@ async function openReadMenu(entry, event) {
   const doc = target.ownerDocument;
   const frame = doc.defaultView.frameElement?.getBoundingClientRect();
   const selected = doc.getSelection?.()?.toString() ?? '';
-  const { openMenu } = await import('./menu.js');
+  const { reader } = entry;
+  const caret = caretAt(doc, x, y);
+  const [{ openMenu }, { menuItems }, passage] = await Promise.all([import('./menu.js'), loadHighlights(), reader.selected?.()]);
+  const marked = (caret && reader.highlightAt?.(caret.node, caret.offset)) ?? null;
   openMenu(document, { x: x + (frame?.left ?? 0), y: y + (frame?.top ?? 0) }, [
     {
       label: t('speech.readFromHere'),
@@ -604,6 +653,7 @@ async function openReadMenu(entry, event) {
         addBookmarkAt(entry, doc, x, y);
       },
     },
+    ...(entry.key ? menuItems(entry, passage ?? null, marked) : []),
     {
       label: t('menu.copy'),
       glyph: 'copy',
@@ -813,6 +863,7 @@ function adoptBook(doc, entry, reader) {
   invoke('state_move_bookmarks', { key: entry.key, path: entry.path }).then(showBookmarkCount);
   reader.translation?.onChange(() => reader.setWidth?.(bookWidth(reader)));
   reader.translation?.restore().catch((error) => console.warn(error));
+  showHighlights(entry).catch((error) => console.warn(error));
   dressBook(entry, reader);
   if (activeEntry() === entry && !panels.current()) focusText();
 }
@@ -887,6 +938,7 @@ function mountMarkdown(doc, entry) {
     }));
   } else {
     translateDocument(doc, entry, entry.reader);
+    showHighlights(entry).catch((error) => console.warn(error));
   }
 }
 
@@ -1290,10 +1342,10 @@ function setTextSize(size) {
 
 async function changeOption(name, value) {
   if (name === 'textSize') setTextSize(value);
-  else if (name === 'textWidth') {
+  else if (REFLOWING_OPTIONS.has(name)) {
     keepingPlaces(() => {
       useOptions({ ...options, [name]: value });
-      widenBooks();
+      if (name === 'textWidth') widenBooks();
     });
   } else if (name === 'language') await useLanguage({ ...options, [name]: value });
   else useOptions({ ...options, [name]: value });
@@ -1645,6 +1697,7 @@ const PANELS = {
   [PANEL_TABS]: drawTabsPanel,
   [PANEL_SHORTCUTS]: () => renderShortcuts(panelHost),
   [PANEL_VOICES]: drawVoicesPanel,
+  [PANEL_HIGHLIGHTS]: async () => (await loadHighlights()).draw(),
 };
 
 async function showPanel(name, opener) {
@@ -1754,6 +1807,7 @@ const SHORTCUTS = {
   'panel.shortcuts': () => togglePanel(PANEL_SHORTCUTS),
   'panel.close': closePanel,
   'bookmark.toggle': toggleBookmark,
+  'highlight.add': highlightSelection,
   'text.bigger': () => stepTextSize(FORWARD),
   'text.smaller': () => stepTextSize(BACK),
   'block.next': () => activeEntry()?.reader?.moveBlock?.(FORWARD),
@@ -1921,6 +1975,7 @@ async function boot() {
     listen('shell-command', ({ payload }) => onShellCommand(payload)),
   ]);
   voicesEverywhere = Array.isArray(saved?.voicesEverywhere) ? saved.voicesEverywhere : [];
+  savedHighlightColor = saved?.highlightColor ?? null;
   await useLanguage(readOptions(saved));
   followSystemTheme();
   paintCaption();

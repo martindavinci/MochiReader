@@ -88,6 +88,7 @@ async function startShell(openDocument, {
     fileModified: fileModified ?? (async () => CHANGED_AT),
     bookmarks,
     options,
+    highlights: [],
     optionWrites: [],
     voiceWrites: [],
     dialogs: [],
@@ -131,6 +132,10 @@ async function startShell(openDocument, {
       return added;
     },
     state_bookmark_count: ({ key }) => state.bookmarks.filter((kept) => kept.key === key).length,
+    state_highlights: ({ key }) => state.highlights.filter((kept) => kept.key === key),
+    state_save_highlight: ({ highlight }) => {
+      state.highlights = [...state.highlights.filter(({ id }) => id !== highlight.id), highlight];
+    },
     state_check_recents: () => state.checked ?? state.recents,
     state_touch_recent: (args) => {
       state.touched.push(args);
@@ -1899,4 +1904,31 @@ test('Ctrl+F finds words in the document, and the keys that write stay with the 
   await shell.press('Escape', { target: input });
   assert.equal(shell.panel().hidden, true);
   assert.equal(shell.window.CSS.highlights.size, 0);
+});
+
+test('Ctrl+H marks the text selected, and with none selected lists what is marked', async () => {
+  const shell = await startShell(async (path) => longDoc(path), { options: { language: 'en' } });
+  withHighlights(shell.document, shell.window);
+  await shell.openPaths([PATH_A]);
+  const settle = async () => {
+    for (let turn = 0; turn < BOOK_TURNS; turn += 1) await shell.settled();
+    await new Promise((resolve) => setTimeout(resolve, 60));
+  };
+  shell.document.getSelection = () => null;
+  await shell.press('h', { ctrl: true });
+  await settle();
+  assert.ok(shell.panel().textContent.includes('Nothing highlighted yet'));
+  await shell.press('Escape');
+  const text = shell.document.querySelector('article p').firstChild;
+  const range = shell.document.createRange();
+  range.setStart(text, 0);
+  range.setEnd(text, 5);
+  Object.assign(range, {
+    commonAncestorContainer: text, cloneRange: () => range, cloneContents: () => shell.document.createTextNode(text.data.slice(0, 5)), comparePoint: () => 0,
+  });
+  shell.document.getSelection = () => ({ rangeCount: 1, isCollapsed: false, getRangeAt: () => range, removeAllRanges: () => {} });
+  await shell.press('h', { ctrl: true });
+  await settle();
+  assert.deepEqual(shell.state.highlights.map((highlight) => [highlight.text, highlight.color]), [[text.data.slice(0, 5).trim(), 'yellow']]);
+  assert.equal(shell.window.CSS.highlights.get('mochi-mark-yellow').ranges.length, 1);
 });

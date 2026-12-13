@@ -2,11 +2,13 @@
 // Nothing of foliate-js loads until the first book opens: a Markdown file never pays for it.
 import { debounce, SAVE_DEBOUNCE_MS, SCROLL_KEYS } from '../core/position.js';
 import { createFoundMarks, findIn, rangeOf } from '../core/find.js';
-import { HIGHLIGHT_RULE, relativeDocumentSizes, relativeSizes } from './epub-style.js';
+import { HIGHLIGHT_RULE, yieldingDocument, yieldingStyle } from './epub-style.js';
 import { drawBookmarkMark } from './bookmark-mark.js';
 import { epubKey, mainTitle } from './epub-key.js';
+import { createNarration } from './narration.js';
 import { isUnreadablePage, keepSectionsLoading, sectionPage, sectionType } from './epub-section.js';
 import { excerptOf } from './excerpt.js';
+import { createHighlightMarks, isTranslated, passageOf } from './highlight-marks.js';
 import { detectLang, parseLangTag } from '../speech/lang.js';
 import { NOT_SEARCHED, originalPoint } from '../translate/bilingual.js';
 import { createReaderTranslation } from '../translate/reader-translation.js';
@@ -45,6 +47,7 @@ const EXCERPT_SOURCE_CHARS = 400;
 // How far down a scrolled book the words found land: what is before them is there to read, and the search bar is above.
 const FOUND_ROOM_SHARE = 0.25;
 const VERTICAL_WRITING = /^vertical/;
+const MARK_AGAIN_MS = 300;
 const SECTION_START = 0;
 const SECTION_END = 1;
 const FILE_NAME = /^.*\/|\.[^.]*$/g;
@@ -355,10 +358,12 @@ async function sectionSource(book, index, { parser = new DOMParser(), serializer
 /**
  * @param {object} view
  * @param {{key: string, title: string, onInput?: Function, place?: object|null, handCallbacks?: Function[],
+ *   parser?: DOMParser,
  *   translation?: {invoke: Function, target: string, layout: string, pendingText: string, makeEngine: Function,
  *   parser?: DOMParser, serializer?: XMLSerializer}|null}} options With `translation`, the book can be translated.
  */
-export function makeReader(view, { key, title, onInput = () => {}, place = null, handCallbacks = [], translation: translating = null }) {
+export function makeReader(view, { key, title, onInput = () => {}, place = null, handCallbacks = [], translation: translating = null, parser = null }) {
+  const narration = createNarration(view.book, { parser });
   const moveCallbacks = [];
   const sectionCallbacks = [];
   // A page only says where it starts, and a place inside it holds for as long as it stays on screen.
@@ -510,6 +515,7 @@ export function makeReader(view, { key, title, onInput = () => {}, place = null,
   let foundNow = null;
   // The pages of a fixed layout do not say which section they are: they say it once, as they load.
   const loadedAs = new WeakMap();
+  const sectionOf = ({ doc, index }) => index ?? loadedAs.get(doc) ?? view.renderer.index;
   const foundIn = (root) => findIn(root, finding, { skip: NOT_SEARCHED[translation?.side() ?? 'original'] });
 
   /** @returns {Range|null} The place of the match gone to, if it is on the page. */
@@ -517,7 +523,7 @@ export function makeReader(view, { key, title, onInput = () => {}, place = null,
     let now = null;
     foundMarks.show(shownDocs().map(({ doc, index }) => {
       const ranges = foundIn(doc.body).map(rangeOf);
-      const section = index ?? loadedAs.get(doc) ?? view.renderer.index;
+      const section = sectionOf({ doc, index });
       const here = (foundNow && section === foundNow.section && ranges[foundNow.nth]) || null;
       now ??= here;
       return { window: doc.defaultView, ranges, now: here };
@@ -533,6 +539,51 @@ export function makeReader(view, { key, title, onInput = () => {}, place = null,
     if (finding) markSectionFound().catch((error) => console.warn(error));
   };
   view.addEventListener('load', onFoundSection);
+
+  // The passages the reader marked, in each section that comes on screen.
+  const highlightMarks = createHighlightMarks();
+  let highlights = [];
+  const placedIn = (page) => highlights.flatMap(({ id, color, note, position: { cfi } }) => {
+    try {
+      const { index, anchor } = view.resolveCFI(cfi);
+      const range = index === sectionOf(page) ? anchor(page.doc) : null;
+      return range && !range.collapsed ? [{ id, color, noted: Boolean(note), range }] : [];
+    } catch (error) {
+      // A place this file of the book does not have.
+      console.warn(error);
+      return [];
+    }
+  });
+  const markHighlights = async () => {
+    if (highlights.length > 0) await translation?.shownReady();
+    highlightMarks.show(shownDocs().map((page) => ({ window: page.doc.defaultView, marks: placedIn(page) })));
+  };
+  const onMarkedSection = () => {
+    if (highlights.length > 0) markHighlights().catch((error) => console.warn(error));
+  };
+  view.addEventListener('load', onMarkedSection);
+  // A translation goes into the blocks, and the marks of their text do not go with it.
+  const markAgain = debounce(onMarkedSection, MARK_AGAIN_MS);
+  translation?.onChange(markAgain);
+  translation?.onProgress(markAgain);
+
+  const selected = async () => {
+    for (const page of shownDocs()) {
+      const selection = page.doc.getSelection?.();
+      if (!selection?.rangeCount || selection.isCollapsed) continue;
+      const range = selection.getRangeAt(0);
+      if (isTranslated(range)) return { position: null };
+      const text = passageOf(range);
+      if (!text) continue;
+      const index = sectionOf(page);
+      return {
+        position: { kind: 'epub', cfi: view.getCFI(index, range), sentence: FIRST_SENTENCE },
+        text,
+        label: view.getProgressOf?.(index, range)?.tocItem?.label?.trim() ?? '',
+      };
+    }
+    return null;
+  };
 
   const searchSection = async (index, query) => {
     const doc = await sectionSource(view.book, index, { ...translating, fixed: Boolean(view.isFixedLayout) });
@@ -659,9 +710,13 @@ export function makeReader(view, { key, title, onInput = () => {}, place = null,
       await view.goTo(cfi ?? href);
       holding = held({ cfi, sentence });
     },
+    /** The recordings of the book are in its language: there are none while its translation is the one read. */
+    get narration() {
+      return translation?.lang() ? null : narration;
+    },
     speechRoots: async () => shownDocs().map(({ doc, index }) => ({
       root: doc.body,
-      section: index ?? view.renderer.index,
+      section: sectionOf({ doc, index }),
     })),
     onMove: (callback) => moveCallbacks.push(callback),
     onInput,
@@ -699,6 +754,14 @@ export function makeReader(view, { key, title, onInput = () => {}, place = null,
     moveSection,
     goToPrevEnd,
     chapterAt,
+    selected,
+    unselect: () => shownDocs().forEach(({ doc }) => doc.getSelection?.()?.removeAllRanges()),
+    showHighlights: async (list) => {
+      highlights = list;
+      await markHighlights();
+      return [];
+    },
+    highlightAt: highlightMarks.at,
     search,
     searchAt: () => shownIndex(view) ?? view.renderer.index ?? 0,
     markFound: (query, match = null) => {
@@ -733,6 +796,8 @@ export function makeReader(view, { key, title, onInput = () => {}, place = null,
       view.removeEventListener('draw-annotation', drawMark);
       view.removeEventListener('load', onTranslatedLoad);
       view.removeEventListener('load', onFoundSection);
+      view.removeEventListener('load', onMarkedSection);
+      markAgain.cancel();
       translation?.close();
       closeView(view);
     },
@@ -758,11 +823,11 @@ function prepareSections(book, { parser, serializer }) {
   });
 }
 
-/** Sizes are rewritten on the way into the frame. The pages of a fixed layout are drawn with the sizes they have. */
-function letSizesFollowTheText(book) {
+/** Styles are rewritten on the way into the frame. The pages of a fixed layout are drawn with the sizes they have. */
+function letStylesYield(book) {
   if (book.rendition?.layout === FIXED_LAYOUT) return;
   book.transformTarget?.addEventListener('data', ({ detail }) => {
-    const rewrite = detail.type === STYLE_SHEET_TYPE ? relativeSizes : DOCUMENT_TYPES.has(detail.type) && relativeDocumentSizes;
+    const rewrite = detail.type === STYLE_SHEET_TYPE ? yieldingStyle : DOCUMENT_TYPES.has(detail.type) && yieldingDocument;
     if (rewrite) detail.data = Promise.resolve(detail.data).then(rewrite);
   });
 }
@@ -818,7 +883,7 @@ export async function openEpub(url, host, opts, loadFoliate = importFoliate) {
     if (isDrmProtected(await book.loadText(ENCRYPTION_FILE), opts.parser)) throw new Error('the book has DRM');
     keepSectionsLoading(book.sections, opts.unreadableSection);
     prepareSections(book, opts);
-    letSizesFollowTheText(book);
+    letStylesYield(book);
     const handCallbacks = [];
     const onInput = watchSections(view, opts.openExternal, handCallbacks, opts.watchFrame);
     view.addEventListener('external-link', (event) => {
@@ -840,6 +905,7 @@ export async function openEpub(url, host, opts, loadFoliate = importFoliate) {
       onInput,
       handCallbacks,
       place: landed ? saved : null,
+      parser: opts.parser,
       translation: opts.translation ? { ...opts.translation, parser: opts.parser, serializer: opts.serializer } : null,
     });
   } catch (error) {

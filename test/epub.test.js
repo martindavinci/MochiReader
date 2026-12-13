@@ -156,7 +156,7 @@ test('nothing of foliate-js loads before the first book', () => {
   ].map(([, target]) => target);
   assert.deepEqual(staticImports('app/ui/shell.js').filter((target) => /epub\.js|vendor/.test(target)), []);
   assert.deepEqual(staticImports('app/readers/epub.js').filter((target) => target.includes('vendor')), []);
-  assert.deepEqual(staticImports('app/readers/epub-style.js'), []);
+  assert.deepEqual(staticImports('app/readers/epub-style.js'), ['../core/typeface.js']);
 });
 
 test('the frames of a book run no script at all, whatever the book names', () => {
@@ -1541,4 +1541,57 @@ test('a result is gone to and marked, and the voice starts from its sentence', a
   assert.equal(view.renderer.anchored[0].startOffset, 14);
   reader.clearFound();
   assert.equal(highlights.has('mochi-find-now'), false);
+});
+
+test('the passages marked are in their sections, again in each one that comes on screen', async () => {
+  const { view, docs } = searchableView(['<p>casa</p>', '', '<p>La casa rossa.</p>']);
+  const whole = (doc) => {
+    const range = doc.createRange();
+    const text = doc.querySelector('p').firstChild;
+    range.setStart(text, 0);
+    range.setEnd(text, text.data.length);
+    range.collapsed = false;
+    return range;
+  };
+  view.resolveCFI = (cfi) => {
+    if (cfi === 'bad') throw new Error('no such place');
+    return { index: Number(cfi), anchor: whole };
+  };
+  const reader = makeReader(view, {});
+  const one = (id, cfi, note = '') => ({ id, color: 'blue', note, position: { kind: 'epub', cfi } });
+  assert.deepEqual(await reader.showHighlights([one('a', '0'), one('b', '2', 'mia')]), []);
+  const marked = (doc) => [...doc.defaultView.CSS.highlights]
+    .filter(([, { ranges }]) => ranges.every(({ startContainer }) => startContainer.ownerDocument === doc))
+    .map(([name]) => name);
+  assert.deepEqual([marked(docs[0]), marked(docs[2])], [['mochi-mark-blue'], []]);
+  await view.renderer.goTo({ index: 2, anchor: whole });
+  view.dispatchEvent(Object.assign(new Event('load'), { detail: { doc: docs[2], index: 2 } }));
+  await after(5);
+  assert.deepEqual(marked(docs[2]), ['mochi-mark-blue', 'mochi-mark-noted']);
+  await reader.showHighlights([]);
+  assert.deepEqual(marked(docs[2]), []);
+});
+
+test('the text selected in a book is kept with the place of both its ends and its chapter', async () => {
+  const { view, docs } = searchableView(['<p>casa</p>']);
+  const reader = makeReader(view, {});
+  assert.equal(await reader.selected(), null);
+  const text = docs[0].querySelector('p').firstChild;
+  const range = docs[0].createRange();
+  range.setStart(text, 0);
+  range.setEnd(text, 4);
+  range.cloneContents = () => docs[0].createTextNode('casa');
+  let left = 0;
+  docs[0].getSelection = () => ({ rangeCount: 1, isCollapsed: false, getRangeAt: () => range, removeAllRanges: () => { left += 1; } });
+  view.getCFI = (index, of) => `${index}:${of.startOffset}-${of.endOffset}`;
+  assert.deepEqual(await reader.selected(), { position: { kind: 'epub', cfi: '0:0-4', sentence: 0 }, text: 'casa', label: 'Part 0' });
+  reader.unselect();
+  assert.equal(left, 1);
+});
+
+test('a book with recordings offers them, and one without does not', () => {
+  const { view } = searchableView(['<p>casa</p>']);
+  assert.equal(makeReader(view, {}).narration, null);
+  view.book.sections[0].mediaOverlay = { href: 'a.smil' };
+  assert.equal(typeof makeReader(view, {}).narration.clips, 'function');
 });

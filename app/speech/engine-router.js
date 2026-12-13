@@ -3,16 +3,20 @@ import { AUDIO_RATES } from './engine-audio.js';
 import { RATE_LEVELS } from './player.js';
 
 /**
- * One SpeechEngine in front of two: the voices of Windows go to WebSpeechEngine, the voices the app says itself
- * (`piper:…`, `kokoro:…`, `edge:…`) to AudioEngine. Any id without one of these prefixes is a voice of Windows, as saved before 0.4.0.
+ * One SpeechEngine in front of three: the voices of Windows go to WebSpeechEngine, the voices the app says itself
+ * (`piper:…`, `kokoro:…`, `edge:…`) to AudioEngine, the recordings of a book (`BOOK_VOICE`) to NarrationEngine. Any
+ * other id is a voice of Windows, as saved before 0.4.0.
  */
 
 export const PIPER_PREFIX = 'piper:';
 export const EDGE_PREFIX = 'edge:';
 export const KOKORO_PREFIX = 'kokoro:';
+/** The voice a book brings with it. Each book has its own, so it is never saved as the voice of a language. */
+export const BOOK_VOICE = 'book:';
 
-/** @returns {'piper'|'kokoro'|'edge'|'sapi'} */
+/** @returns {'piper'|'kokoro'|'edge'|'book'|'sapi'} */
 export function engineOf(voiceId) {
+  if (voiceId === BOOK_VOICE) return 'book';
   if (typeof voiceId === 'string' && voiceId.startsWith(PIPER_PREFIX)) return 'piper';
   if (typeof voiceId === 'string' && voiceId.startsWith(KOKORO_PREFIX)) return 'kokoro';
   if (typeof voiceId === 'string' && voiceId.startsWith(EDGE_PREFIX)) return 'edge';
@@ -45,6 +49,7 @@ export async function listVoices({ web, invoke, edgeOn = false }) {
 export class RoutedEngine {
   #web;
   #audio;
+  #narration;
   #last = null;
   /**
    * Told when a voice of the app fails on a sentence, with the options of that sentence and why it failed. When it
@@ -52,9 +57,10 @@ export class RoutedEngine {
    */
   onLiveError = null;
 
-  constructor({ web, audio }) {
+  constructor({ web, audio, narration = null }) {
     this.#web = web;
     this.#audio = audio;
+    this.#narration = narration;
   }
 
   async voices() {
@@ -71,7 +77,7 @@ export class RoutedEngine {
     if (this.#last && this.#last !== target) this.#last.stop();
     this.#last = target;
     const outcome = await target.speak(text, options);
-    if (outcome === 'error' && target === this.#audio && this.onLiveError?.(options, this.#audio.lastError)) {
+    if (outcome === 'error' && target !== this.#web && this.onLiveError?.(options, target.lastError ?? null)) {
       return 'stopped';
     }
     return outcome;
@@ -80,10 +86,16 @@ export class RoutedEngine {
   stop() {
     this.#web.stop();
     this.#audio.stop();
+    this.#narration?.stop();
+  }
+
+  /** The reading is over: what it kept for the next sentence can go. */
+  release() {
+    this.#narration?.release();
   }
 
   prepare(text, options = {}) {
-    if (isLive(options.voiceId)) this.#audio.prepare(text, options);
+    if (this.#of(options.voiceId) === this.#audio) this.#audio.prepare(text, options);
   }
 
   rates(voiceId) {
@@ -94,10 +106,12 @@ export class RoutedEngine {
     return isLive(voiceId);
   }
 
-  /** A new speed or volume for the sentence being said by a voice of the app. */
+  /** A new speed or volume for the sentence being said by a voice of the app, or of the book. */
   adjust({ rate, volume }) {
-    this.#audio.setRate(rate);
-    this.#audio.setVolume(volume);
+    for (const engine of [this.#audio, this.#narration]) {
+      engine?.setRate(rate);
+      engine?.setVolume(volume);
+    }
   }
 
   /** The sound the reader chose, for the sentence being said by a voice of the app. Windows voices have their own. */
@@ -105,7 +119,7 @@ export class RoutedEngine {
     this.#audio.resound();
   }
 
-  /** How loud a test run speaks: both engines hear it. */
+  /** How loud a test run speaks: every engine hears it. */
   get volume() {
     return this.#web.volume;
   }
@@ -113,6 +127,7 @@ export class RoutedEngine {
   set volume(value) {
     this.#web.volume = value;
     this.#audio.volume = value;
+    if (this.#narration) this.#narration.volume = value;
   }
 
   get onTrace() {
@@ -125,6 +140,7 @@ export class RoutedEngine {
   }
 
   #of(voiceId) {
+    if (engineOf(voiceId) === 'book') return this.#narration;
     return isLive(voiceId) ? this.#audio : this.#web;
   }
 }

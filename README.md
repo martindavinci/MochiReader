@@ -35,6 +35,9 @@ Double-click a file and read it, or have it read aloud. What you read never leav
 - Finds words in a document or a whole book, whatever their capitals and accents, with the results listed by chapter. In a translated book it searches the language shown.
 - Ctrl+V on the recent files makes a document of the text you copied, ready to open or be read aloud.
 - Table of contents, bookmarks with undo, and recent files, each a click away beside the tabs. The bookmark button lists the bookmarks of the document being read and adds one where you are.
+- Highlights in four colours, each with a note, in documents and books. They can be exported as a Markdown file.
+- EPUB books that come with a recording are read by it, marking the text as it goes.
+- The font, the line spacing and the alignment of the text can be chosen, for documents and books alike.
 - The text runs at its usual width, or wider for a large screen; a translation side by side gets twice the room.
 - Light and dark themes, or the one Windows uses. Nine languages: English, Italian, German, Spanish, French, Portuguese (Brazil), Japanese, Korean and Simplified Chinese. Every action has a key, and F1 lists them.
 - The speed and the volume of the voice from the reading bar, kept between sessions.
@@ -101,6 +104,7 @@ A text you paste on the recent files is kept as a file in `%APPDATA%\io.github.m
 | `Ctrl++` / `Ctrl+-` | Bigger / smaller text |
 | `Ctrl+D` | Add or remove a bookmark |
 | `Ctrl+B` / `Ctrl+T` / `Ctrl+R` | Bookmarks / table of contents / recent files |
+| `Ctrl+H` | Highlight the selected text, or show the highlights |
 | `Ctrl+F` | Find words |
 | `F3` / `Shift+F3` | Next / previous result |
 | `Ctrl+V` | Add the copied text to the recent files, on the home page or in their panel |

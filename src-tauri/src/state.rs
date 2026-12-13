@@ -58,6 +58,24 @@ pub struct Bookmark {
     pub created_at: f64,
 }
 
+/// A passage the reader marked, with what they wrote about it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Highlight {
+    pub id: String,
+    pub key: String,
+    pub path: String,
+    pub title: String,
+    pub position: Value,
+    /// A document finds the passage again by it.
+    pub text: String,
+    pub note: String,
+    pub color: String,
+    /// The chapter or heading it is under, empty if none.
+    pub chapter: String,
+    pub created_at: f64,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppState {
@@ -66,6 +84,7 @@ pub struct AppState {
     pub recents: Vec<Recent>,
     pub positions: Map<String, Value>,
     pub bookmarks: Vec<Bookmark>,
+    pub highlights: Vec<Highlight>,
     pub options: Map<String, Value>,
     pub voices: BTreeMap<String, String>,
     /// By book key: `original` or `translated`, the language read and shown first. Absent: never translated.
@@ -80,6 +99,7 @@ impl Default for AppState {
             recents: Vec::new(),
             positions: Map::new(),
             bookmarks: Vec::new(),
+            highlights: Vec::new(),
             options: Map::new(),
             voices: BTreeMap::new(),
             translations: BTreeMap::new(),
@@ -387,18 +407,59 @@ impl Store {
             .count()
     }
 
-    /// A book is known by its key wherever its file is: its bookmarks go to the file it was last opened from.
+    /// A book is known by its key wherever its file is: its bookmarks and highlights go to the file it was last opened
+    /// from.
     pub fn move_bookmarks(&self, key: &str, path: &str) {
         let mut changed = false;
-        for bookmark in &mut self.state().bookmarks {
-            if bookmark.key == key && bookmark.path != path {
-                bookmark.path = path.to_string();
-                changed = true;
+        {
+            let mut state = self.state();
+            for bookmark in &mut state.bookmarks {
+                if bookmark.key == key && bookmark.path != path {
+                    bookmark.path = path.to_string();
+                    changed = true;
+                }
+            }
+            for highlight in &mut state.highlights {
+                if highlight.key == key && highlight.path != path {
+                    highlight.path = path.to_string();
+                    changed = true;
+                }
             }
         }
         if changed {
             self.persist();
         }
+    }
+
+    /// The highlights of the document with this key, in the order they were made.
+    pub fn highlights(&self, key: &str) -> Vec<Highlight> {
+        self.state()
+            .highlights
+            .iter()
+            .filter(|highlight| highlight.key == key)
+            .cloned()
+            .collect()
+    }
+
+    /// Adds the highlight, or puts it in place of the one with its id.
+    pub fn save_highlight(&self, highlight: Highlight) {
+        {
+            let mut state = self.state();
+            let before = state
+                .highlights
+                .iter()
+                .position(|kept| kept.id == highlight.id);
+            match before {
+                Some(at) => state.highlights[at] = highlight,
+                None => state.highlights.push(highlight),
+            }
+        }
+        self.persist();
+    }
+
+    pub fn remove_highlight(&self, id: &str) {
+        self.state().highlights.retain(|kept| kept.id != id);
+        self.persist();
     }
 
     pub fn window(&self) -> Option<WindowPlacement> {
@@ -823,6 +884,62 @@ mod tests {
             store_in(dir.path()).snapshot().bookmarks,
             vec![bookmark("k", 3)]
         );
+    }
+
+    fn highlight(id: &str, key: &str) -> Highlight {
+        Highlight {
+            id: id.to_string(),
+            key: key.to_string(),
+            path: r"C:\x\a.md".to_string(),
+            title: "a.md".to_string(),
+            position: json!({ "kind": "md", "line": 3, "sentence": 0, "nth": 0 }),
+            text: "Brano".to_string(),
+            note: String::new(),
+            color: "yellow".to_string(),
+            chapter: "Titolo".to_string(),
+            created_at: NOW,
+        }
+    }
+
+    #[test]
+    fn highlights_are_kept_by_document_and_replaced_by_id() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store_in(dir.path());
+        store.save_highlight(highlight("a", "k"));
+        store.save_highlight(highlight("b", "other"));
+        store.save_highlight(highlight("c", "k"));
+        let mut noted = highlight("a", "k");
+        noted.note = "Nota".to_string();
+        store.save_highlight(noted.clone());
+
+        let after_restart = store_in(dir.path());
+        assert_eq!(
+            after_restart.highlights("k"),
+            vec![noted, highlight("c", "k")]
+        );
+        after_restart.remove_highlight("a");
+        assert_eq!(after_restart.highlights("k"), vec![highlight("c", "k")]);
+        assert!(after_restart.highlights("none").is_empty());
+    }
+
+    #[test]
+    fn the_highlights_of_a_book_follow_it_to_its_new_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store_in(dir.path());
+        store.save_highlight(highlight("a", "k"));
+        store.save_highlight(highlight("b", "other"));
+        store.move_bookmarks("k", r"D:\y\dopo.epub");
+        assert_eq!(store.highlights("k")[0].path, r"D:\y\dopo.epub");
+        assert_eq!(store.highlights("other")[0].path, r"C:\x\a.md");
+    }
+
+    #[test]
+    fn a_highlight_is_written_as_the_interface_describes_it() {
+        let written = serde_json::to_value(highlight("a", "k")).unwrap();
+        assert_eq!(written["createdAt"], json!(NOW));
+        assert_eq!(written["chapter"], json!("Titolo"));
+        let read: Highlight = serde_json::from_value(written).unwrap();
+        assert_eq!(read, highlight("a", "k"));
     }
 
     #[test]

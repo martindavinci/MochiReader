@@ -20,6 +20,7 @@ const FIXED = new Map([
   ['?', 'panel.shortcuts'],
   ['shift+?', 'panel.shortcuts'],
   ['ctrl+d', 'bookmark.toggle'],
+  ['ctrl+h', 'highlight.add'],
   ['f5', 'speech.start'],
   ['ctrl+shift+s', 'speech.start'],
   ['+', 'speech.faster'],

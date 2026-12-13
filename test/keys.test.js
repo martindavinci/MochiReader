@@ -135,3 +135,7 @@ test('ctrl+f finds words, and f3 goes through the results', () => {
   inEveryContext({ key: 'F3' }, 'search.next');
   inEveryContext({ key: 'F3', shift: true }, 'search.prev');
 });
+
+test('ctrl+h marks the text selected', () => {
+  inEveryContext({ key: 'h', ctrl: true }, 'highlight.add');
+});

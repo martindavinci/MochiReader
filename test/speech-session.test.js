@@ -1266,3 +1266,79 @@ test('the timer of the chapter stops at the first one that ends, and a new readi
   await flush();
   assert.equal(run.bar.view.sleep, null);
 });
+
+/** A book read by whoever recorded it: each sentence of `sections` is a clip. A section of null has no recording. */
+function narratedBook(sections) {
+  const tab = fakeTab(sections.map((sentences) => `<p>${(sentences ?? ['Senza voce.']).map((text, at) => `<span id="s${at}">${text}</span>`).join(' ')}</p>`));
+  const source = {};
+  tab.reader.narration = {
+    clips: async (section) => (sections[section] ?? []).map((text, at) => ({ id: `s${at}`, source, begin: at, end: at + 1 })),
+  };
+  return tab;
+}
+const sayings = ({ engine }) => engine.calls.map(({ voiceId, clip, text }) => [voiceId, clip?.id ?? null, text]);
+
+test('a book with a voice of its own is read by it, past the pages it does not read', async () => {
+  const run = setup();
+  const { entry } = narratedBook([null, ['Uno è qui.', 'Due è qui.'], ['Tre è qui.']]);
+  await run.session.start(entry);
+  await flush();
+  assert.deepEqual(run.bar.view.voices.own.map(({ id }) => id).slice(0, 2), ['book:', ELSA.id]);
+  assert.equal(run.bar.view.voices.own[0].name, en['speech.bookVoice']);
+  assert.equal(run.bar.view.voiceId, 'book:');
+  for (let sentence = 0; sentence < 2; sentence += 1) {
+    run.engine.finish();
+    await flush();
+  }
+  assert.deepEqual(sayings(run), [['book:', 's0', 'Uno è qui.'], ['book:', 's1', 'Due è qui.'], ['book:', 's0', 'Tre è qui.']]);
+});
+
+test('another voice chosen reads the text from the same place, and the one of the book is never saved for the language', async () => {
+  const run = setup();
+  const { entry, reader, document } = narratedBook([['Uno è qui. Ancora uno.', 'Due è qui.']]);
+  await run.session.start(entry);
+  await flush();
+  run.engine.finish();
+  await flush();
+  reader.start = { node: document().getElementById('s1').firstChild, offset: 0 };
+  run.handlers().onVoice(ELSA.id);
+  await flush();
+  assert.deepEqual(sayings(run).at(-1), [ELSA.id, null, 'Due è qui.']);
+  assert.deepEqual(run.commands.filter(([command]) => command === 'state_set_voice').map(([, { voiceId }]) => voiceId), [ELSA.id]);
+  run.session.command('speech.toggle');
+  run.handlers().onVoice('book:');
+  await flush();
+  assert.equal(run.bar.view.playing, false, 'a pause stays a pause');
+  run.session.command('speech.toggle');
+  await flush();
+  assert.deepEqual(sayings(run).at(-1), ['book:', 's1', 'Due è qui.']);
+  assert.equal(run.commands.filter(([command]) => command === 'state_set_voice').length, 1);
+});
+
+test('a recording that cannot be played hands over to a voice, which keeps the book', async () => {
+  const engine = fakeEngine();
+  engine.onLiveError = null;
+  const speak = engine.speak.bind(engine);
+  engine.speak = async (text, options) => {
+    const said = speak(text, options);
+    if (options.voiceId !== 'book:') return said;
+    return engine.onLiveError(options, null) ? 'stopped' : 'error';
+  };
+  const run = setupWith(engine);
+  const { entry } = narratedBook([['Uno è qui.', 'Due è qui.']]);
+  await run.session.start(entry);
+  await flush();
+  assert.deepEqual(sayings(run), [['book:', 's0', 'Uno è qui.'], [ELSA.id, null, 'Uno è qui.']]);
+  assert.deepEqual(run.messages, [en['speech.bookVoiceFailed']]);
+  assert.equal(run.bar.view.playing, true);
+});
+
+test('while the translation is the one read, the recording is not offered', async () => {
+  const run = setup();
+  const { entry, reader } = narratedBook([['Uno è qui.']]);
+  reader.narration = null;
+  await run.session.start(entry);
+  await flush();
+  assert.equal(run.bar.view.voiceId, ELSA.id);
+  assert.ok(run.bar.view.voices.own.every(({ id }) => id !== 'book:'));
+});

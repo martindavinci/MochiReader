@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { t } from '../core/i18n.js';
+import { LINE_HEIGHTS, TEXT_FACES } from '../core/typeface.js';
 import { mascot } from './home.js';
 import { named } from './icons.js';
 import { panelHead } from './panel-parts.js';
@@ -7,6 +8,10 @@ import { panelHead } from './panel-parts.js';
 const THEME_ATTRIBUTE = 'data-theme';
 const TEXT_SIZE_VARIABLE = '--text-size';
 const WIDTH_SCALE_VARIABLE = '--width-scale';
+const FACE_VARIABLE = '--text-face';
+const LEADING_VARIABLE = '--text-leading';
+const ALIGN_VARIABLE = '--text-align';
+const HYPHENS_VARIABLE = '--text-hyphens';
 const SYSTEM = 'system';
 const VOICE_OPTIONS_CLASS = 'voice-options';
 /** Where the list of translation models goes, drawn by `translation-models.js`. */
@@ -58,6 +63,38 @@ const FIELDS = [
       keyed('normal', 'options.widthNormal'),
       keyed('wide', 'options.widthWide'),
       keyed('widest', 'options.widthWidest'),
+    ],
+  },
+  {
+    name: 'textFont',
+    label: 'options.textFont',
+    group: 'options.groupAppearance',
+    list: true,
+    choices: [
+      keyed('normal', 'options.fontNormal'),
+      keyed('serif', 'options.fontSerif'),
+      keyed('sans', 'options.fontSans'),
+      keyed('own', 'options.fontOwn'),
+    ],
+  },
+  {
+    name: 'lineHeight',
+    label: 'options.lineHeight',
+    group: 'options.groupAppearance',
+    choices: [
+      keyed('normal', 'options.lineNormal'),
+      keyed('tight', 'options.lineTight'),
+      keyed('loose', 'options.lineLoose'),
+    ],
+  },
+  {
+    name: 'textAlign',
+    label: 'options.textAlign',
+    group: 'options.groupAppearance',
+    choices: [
+      keyed('normal', 'options.alignNormal'),
+      keyed('left', 'options.alignLeft'),
+      keyed('justify', 'options.alignJustify'),
     ],
   },
   {
@@ -150,7 +187,7 @@ const FIELDS = [
 
 /**
  * @param {Record<string, *>} saved The options as the state keeps them.
- * @returns {{theme: string, textSize: number, textWidth: string, sourceMode: string, speechWords: string, chapterStop: string, voiceSound: string, epubView: string,
+ * @returns {{theme: string, textSize: number, textWidth: string, textFont: string, lineHeight: string, textAlign: string, sourceMode: string, speechWords: string, chapterStop: string, voiceSound: string, epubView: string,
  *   language: string}}
  *   Each one the saved value if the app knows it, or its default.
  */
@@ -180,12 +217,21 @@ export function textWidthScale({ textWidth }) {
   return TEXT_WIDTH_SCALES[textWidth] ?? 1;
 }
 
-/** Theme, text size and width, which the style sheet takes from the root of the page. */
-export function applyOptions({ theme, textSize, textWidth }, root) {
+/** Theme and look of the text, which the style sheet takes from the root of the page. */
+export function applyOptions({ theme, textSize, textWidth, textFont, lineHeight, textAlign }, root) {
+  // Without a choice the variable is not there, and the style sheet has its own value.
+  const choose = (name, value) => {
+    if (value) root.style.setProperty(name, value);
+    else root.style.removeProperty(name);
+  };
   if (theme === SYSTEM) root.removeAttribute(THEME_ATTRIBUTE);
   else root.setAttribute(THEME_ATTRIBUTE, theme);
   root.style.setProperty(TEXT_SIZE_VARIABLE, `${textSize}px`);
   root.style.setProperty(WIDTH_SCALE_VARIABLE, String(textWidthScale({ textWidth })));
+  choose(FACE_VARIABLE, TEXT_FACES[textFont]);
+  choose(LEADING_VARIABLE, LINE_HEIGHTS[lineHeight]);
+  choose(ALIGN_VARIABLE, textAlign === 'justify' ? 'justify' : '');
+  choose(HYPHENS_VARIABLE, textAlign === 'justify' ? 'auto' : '');
 }
 
 /**

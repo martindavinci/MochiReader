@@ -32,6 +32,7 @@ const TEXT_NODE = 3;
 const FILE_NAME = /\.\w{2,5}$/;
 const CODE_LANGUAGE = /language-(\S+)/;
 const FOLLOW_ROOM_SHARE = 0.25;
+const MARK_AGAIN_MS = 300;
 
 const nextTurn = () => new Promise((resolve) => {
   setTimeout(resolve);
@@ -284,6 +285,34 @@ export function openMarkdown(doc, host) {
     finder?.clear();
   };
 
+  // The passages the reader marked, from the first one on.
+  let highlighter = null;
+  let highlights = [];
+  const loadHighlighter = async () => {
+    const { createDocumentHighlights } = await import('./document-highlights.js');
+    await filled;
+    highlighter ??= createDocumentHighlights({ article, headings, lineOf: lineOrNone });
+    return highlighter;
+  };
+  const showHighlights = async (list) => {
+    highlights = list;
+    if (list.length === 0 && !highlighter) return [];
+    await loadHighlighter();
+    return destroyed || highlights !== list ? [] : highlighter.show(list);
+  };
+  // A translation goes into the blocks, and the marks of their text do not go with it.
+  const markAgain = debounce(() => {
+    if (!destroyed && highlights.length > 0) showHighlights(highlights);
+  }, MARK_AGAIN_MS);
+
+  const selected = async () => {
+    const selection = article.ownerDocument.getSelection?.();
+    if (!selection?.rangeCount || selection.isCollapsed) return null;
+    // Its own copy: the one of the selection changes with it.
+    const range = selection.getRangeAt(0).cloneRange();
+    return article.contains(range.commonAncestorContainer) ? (await loadHighlighter()).selected(range) : null;
+  };
+
   const notifyMove = debounce(() => {
     const at = position();
     moveCallbacks.forEach((callback) => callback(at));
@@ -305,6 +334,8 @@ export function openMarkdown(doc, host) {
     setTranslation: (made) => {
       translation?.close();
       translation = made;
+      made?.onChange?.(markAgain);
+      made?.onProgress?.(markAgain);
     },
     /** Resolves when the voice can read from the place on screen in the main language. */
     speechReady: async () => translation?.speechReady(),
@@ -387,6 +418,10 @@ export function openMarkdown(doc, host) {
       }
       for (const block of marked) block.setAttribute('data-bookmark', '');
     },
+    selected,
+    unselect: () => article.ownerDocument.getSelection?.()?.removeAllRanges(),
+    showHighlights,
+    highlightAt: (node, offset) => highlighter?.at(node, offset) ?? null,
     search,
     searchAt: () => position().line,
     markFound: async (query, match) => {
@@ -401,6 +436,7 @@ export function openMarkdown(doc, host) {
       translation?.close();
       letGo();
       notifyMove.cancel();
+      markAgain.cancel();
       host.removeEventListener('scroll', notifyMove);
       host.removeEventListener('wheel', handMoved);
       host.removeEventListener('keydown', onHandKey);

@@ -13,6 +13,9 @@
  *   adjust({voiceId, rate, volume}): void     gives it to that sentence
  *   prepare(text, {voiceId, lang}): void      makes the next sentence ready while this one is said
  *
+ * A sentence read from a recording has its `clip`, {source, begin, end}: `speak` then gets it too, with `resumed` when
+ * it goes on after a pause. Its block is `narrated`: the recording has its own pauses.
+ *
  * Callbacks:
  *   onSentence({block, sentence}, sentence)  a sentence starts, or the position moved while silent
  *   onWord({block, sentence}, {start, end}|null)  a word of it is said; null when no word is
@@ -47,6 +50,16 @@ const WATCHDOG_MS_PER_CHAR = 200;
 export const ERROR_ENGINE = 'engine-error';
 export const ERROR_NOTHING_TO_READ = 'nothing-to-read';
 
+// A recording takes the time it takes, and one that does not say where it ends is waited for.
+const CLIP_PATIENCE = 2;
+const OPEN_CLIP_MS = 6 * 60 * 60 * 1000;
+
+function patienceMs({ text, clip }, rate) {
+  if (!clip) return speakWatchdogMs(text, rate);
+  if (clip.end === null) return OPEN_CLIP_MS;
+  return SPEAK_WATCHDOG_MS + ((clip.end - clip.begin) * 1000 * CLIP_PATIENCE) / rate;
+}
+
 export function speakWatchdogMs(text, rate) {
   return SPEAK_WATCHDOG_MS + (text.length * WATCHDOG_MS_PER_CHAR) / rate;
 }
@@ -71,6 +84,7 @@ const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
 const toIndex = (value) => (typeof value === 'number' && !Number.isNaN(value) ? Math.trunc(value) : 0);
 
 function pauseAfter(block) {
+  if (block.narrated) return 0;
   if (block.kind === 'heading') return HEADING_PAUSE_MS;
   if (block.kind === 'cell') return block.rowEnd ? ROW_PAUSE_MS : 0;
   return ITEM_PAUSE_MS;
@@ -116,6 +130,8 @@ export class SpeechPlayer {
    * Until then #position stays on the sentence just heard, so moving counts from there.
    */
   #upcoming = null;
+  /** The next sentence said goes on after a pause. */
+  #resumed = false;
 
   constructor({
     engine, sleep = defaultSleep, onSentence = noop, onWord = null, onState = noop, onError = noop, pausesBefore = () => false,
@@ -179,7 +195,9 @@ export class SpeechPlayer {
   }
 
   resume() {
-    if (this.#state === 'paused') this.#start();
+    if (this.#state !== 'paused') return;
+    this.#resumed = true;
+    this.#start();
   }
 
   stop() {
@@ -416,7 +434,7 @@ export class SpeechPlayer {
       this.#notifySentence();
       if (run !== this.#run) return;
       const { block, sentence } = this.#position;
-      const outcome = await this.#speak(this.#blocks[block].sentences[sentence].text, this.#sentenceAfter());
+      const outcome = await this.#speak(this.#blocks[block].sentences[sentence], this.#sentenceAfter());
       if (run !== this.#run) return;
       if (outcome !== 'end') {
         this.#interrupt(outcome);
@@ -449,7 +467,10 @@ export class SpeechPlayer {
    * An engine that throws, rejects or never answers counts as an engine error. `next` is the place of the sentence
    * after this one, which the engine may make ready meanwhile.
    */
-  async #speak(text, next) {
+  async #speak(sentence, next) {
+    const { text, clip } = sentence;
+    const resumed = this.#resumed;
+    this.#resumed = false;
     let expire;
     let timer;
     const expired = new Promise((resolve) => {
@@ -457,12 +478,13 @@ export class SpeechPlayer {
     });
     const arm = () => {
       clearTimeout(timer);
-      timer = setTimeout(expire, speakWatchdogMs(text, this.#rate), 'error');
+      timer = setTimeout(expire, patienceMs(sentence, this.#rate), 'error');
       this.#watchdog = timer;
     };
     arm();
     this.#rearmWatchdog = arm;
     const options = { voiceId: this.#voiceId, rate: this.#rate, volume: this.#volume, lang: this.#lang };
+    if (clip) Object.assign(options, { clip, resumed });
     const run = this.#run;
     const place = { ...this.#position };
     const tell = this.#onWord;

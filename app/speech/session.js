@@ -2,7 +2,8 @@
 // Loads with the first reading, not with the app: this module brings all of app/speech with it.
 import { getLang, t } from '../core/i18n.js';
 import { AudioEngine } from './engine-audio.js';
-import { engineOf, isDownloaded, listVoices, RoutedEngine } from './engine-router.js';
+import { NarrationEngine } from './engine-narration.js';
+import { BOOK_VOICE, engineOf, isDownloaded, listVoices, RoutedEngine } from './engine-router.js';
 import { barVoices, usableVoice } from './voice-lists.js';
 import { sectionStartsChapter, startsChapter } from './chapters.js';
 import { closestVoice, languageName, WebSpeechEngine } from './engine-web.js';
@@ -10,6 +11,7 @@ import { extractBlocks } from './extract.js';
 import { createHighlighter, HIGHLIGHT_NAME, WORD_HIGHLIGHT_NAME } from './highlight.js';
 import { detectLang, parseLangTag } from './lang.js';
 import { createMediaKeys } from './media-keys.js';
+import { narratedBlocks } from './narrated.js';
 import { lineOfPlace, placeOfLine, sentenceAt, sentenceFrom, sentenceRange, wordRange } from './place.js';
 import { ERROR_ENGINE, nextRate, prevRate, SpeechPlayer } from './player.js';
 import { caretAt } from '../core/caret.js';
@@ -67,6 +69,8 @@ class SpeechSession {
   /** The voices ticked "also in other texts" in the Voices panel, as they are now. */
   #everywhere;
   #voiceId = null;
+  /** The voice is the one the book brings with it, which reads its recordings and not its sentences. */
+  #narrated = false;
   #savedVoices = {};
   #following = true;
   /** Whether the bar and the audio of the media keys are out, which a reading that never began does not reach. */
@@ -128,7 +132,9 @@ class SpeechSession {
     this.#stopsAtChapter = stopsAtChapter;
     this.#refocus = refocus;
     const web = new WebSpeechEngine();
-    this.#engine = engine ?? new RoutedEngine({ web, audio: new AudioEngine({ invoke, sound: soundOf }) });
+    this.#engine = engine ?? new RoutedEngine({
+      web, audio: new AudioEngine({ invoke, sound: soundOf }), narration: new NarrationEngine(),
+    });
     this.#listVoices = engine ? () => engine.voices() : () => listVoices({ web, invoke, edgeOn: edgeOn() });
     if ('onLiveError' in this.#engine) this.#engine.onLiveError = (options, error) => this.#liveFailed(options, error);
     this.#invoke = invoke;
@@ -292,7 +298,7 @@ class SpeechSession {
     // a voice cleared (the language chooses by itself again) leaves the reading on the voice it has
     if (!voiceId) return;
     if (!this.active() || parseLangTag(this.#lang).language !== language || this.#tabVoices.has(this.#entry)) return;
-    this.#useVoice(voiceId);
+    if (!this.#narrated) this.#useVoice(voiceId);
   }
 
   /**
@@ -366,6 +372,8 @@ class SpeechSession {
     const voices = await this.#listVoices().catch(() => []);
     if (run !== this.#run) return;
     this.#voices = voices;
+    // Whoever recorded the book reads it, unless another voice was chosen for it.
+    this.#narrated = Boolean(entry.reader.narration) && (this.#tabVoices.get(entry) ?? BOOK_VOICE) === BOOK_VOICE;
     await this.#loadSection(run, from, { silent });
   }
 
@@ -433,6 +441,10 @@ class SpeechSession {
     const text = roots.map(({ root }) => root.textContent).join('\n');
     const lang = this.#lang ?? (parseLangTag(reader.lang).language ? reader.lang : detectLang(text)) ?? getLang();
     const options = { sourceMode: this.#sourceMode(), lang };
+    if (this.#narrated) {
+      const blocks = await this.#recorded(reader, roots, lang);
+      return run === this.#run ? { blocks, lang } : null;
+    }
     const blocks = [];
     let sliceEnd = performance.now() + PREPARE_SLICE_MS;
     for (const { root } of roots) {
@@ -444,6 +456,19 @@ class SpeechSession {
       blocks.push(...extractBlocks(root, options));
     }
     return { blocks, lang };
+  }
+
+  /** What the recordings read of the pages on screen. A page without one has nothing to read: the reading goes past it. */
+  async #recorded(reader, roots, lang) {
+    const pages = await Promise.all(roots.map(async ({ root, section }) => {
+      try {
+        return narratedBlocks(root, await (reader.narration?.clips(section) ?? []), { lang });
+      } catch (error) {
+        console.warn(error);
+        return [];
+      }
+    }));
+    return pages.flat();
   }
 
   /** @returns {Promise<boolean|null>} What the move answered; `null` if it failed. */
@@ -458,6 +483,13 @@ class SpeechSession {
 
   /** @returns {boolean} Whether a voice was found. Without one the reading ends with a way to get one. */
   #pickVoice(lang) {
+    if (this.#narrated) {
+      this.#lang = lang;
+      this.#voiceId = BOOK_VOICE;
+      this.#player.setLang(lang);
+      this.#player.setVoice(BOOK_VOICE);
+      return true;
+    }
     const language = parseLangTag(lang).language;
     const ofLanguage = this.#voices.filter((voice) => parseLangTag(voice.lang).language === language);
     const wanted = [this.#tabVoices.get(this.#entry), this.#savedVoices[language]];
@@ -497,6 +529,13 @@ class SpeechSession {
     if (!this.active() || this.#switching || voiceId !== this.#voiceId) return false;
     const failed = engineOf(voiceId);
     if (failed === 'sapi') return false;
+    if (failed === 'book') {
+      this.#tellFallback('speech.bookVoiceFailed', { always: true });
+      this.#changeNarrated(false, () => {
+        if (this.#pickVoice(this.#lang)) this.#tabVoices.set(this.#entry, this.#voiceId);
+      });
+      return true;
+    }
     const language = parseLangTag(this.#lang).language;
     const ofLanguage = this.#voices.filter((voice) => parseLangTag(voice.lang).language === language);
     const offline = (kept) => ofLanguage.filter((voice) => kept(voice.id));
@@ -521,11 +560,23 @@ class SpeechSession {
     this.#showMessage(message);
   }
 
-  async #readHere() {
+  /** Between the recordings of the book and a voice that reads its text: what there is to say is not the same. */
+  #changeNarrated(narrated, chooseVoice) {
+    const reading = this.#readHere({ exact: true });
+    // What it was saying belongs to the other one. The reading is on its way to its new place, so this does not end it.
+    this.#player.stop();
+    this.#narrated = narrated;
+    chooseVoice();
+    return reading;
+  }
+
+  /** @param {{exact?: boolean}} [how] `exact`: from the sentence around the place, and not the next one to start. */
+  async #readHere({ exact = false } = {}) {
     const entry = this.#entry;
     const run = ++this.#run;
     const silent = this.#player.state === STATE_PAUSED;
-    const from = entry.reader.speechStart();
+    const start = entry.reader.speechStart();
+    const from = exact && start?.node ? { ...start, exact } : start;
     this.#switching = true;
     this.#following = true;
     this.#watch(entry.reader);
@@ -673,14 +724,20 @@ class SpeechSession {
     const { own, others } = barVoices(this.#voices, this.#lang, this.#everywhere());
     const reading = this.#voices.find((voice) => voice.id === this.#voiceId);
     const listed = reading && (own.includes(reading) || others.includes(reading));
-    return { own, others: reading && !listed ? [...others, reading] : others, lang: language };
+    const ofBook = this.#entry.reader.narration ? [{ id: BOOK_VOICE, name: t('speech.bookVoice'), lang: this.#lang }] : [];
+    return { own: [...ofBook, ...own], others: reading && !listed ? [...others, reading] : others, lang: language };
   }
 
   #chooseVoice(voiceId) {
     this.#tabVoices.set(this.#entry, voiceId);
+    if (voiceId === BOOK_VOICE) {
+      if (!this.#narrated) this.#changeNarrated(true, () => this.#pickVoice(this.#lang));
+      return;
+    }
     this.#savedVoices[parseLangTag(this.#lang).language] = voiceId;
     this.#invoke('state_set_voice', { lang: parseLangTag(this.#lang).language, voiceId });
-    this.#useVoice(voiceId);
+    if (this.#narrated) this.#changeNarrated(false, () => this.#useVoice(voiceId));
+    else this.#useVoice(voiceId);
   }
 
   #useVoice(voiceId) {
@@ -742,6 +799,7 @@ class SpeechSession {
     this.#blocks = [];
     this.#run += 1;
     this.#sleepTimer.hold();
+    this.#engine.release?.();
     if (!this.#restarting) {
       this.#sleep = null;
       this.#sleepDue = false;
