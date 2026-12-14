@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.8] - 2026-12-14
+
+### Added
+
+- Open from URL, on the home page, in the panel of the recent files and with Ctrl+L. The address of a Markdown, text, Word, OpenDocument, RTF, EPUB or PDF file downloads it; the address of a web page makes a Markdown document of its text, named after the title of the page. Menus, forms, scripts and pictures are left out. The files are kept in the `downloaded` folder, beside the settings.
+- The translation of a book can be saved, with the button beside Original | Translated: as an EPUB with the pictures and the look of the book, as Markdown, or as plain text. A book made from a PDF has the last two. Chapters not translated yet are saved in their own language, and a message says how many.
+
 ## [0.9.7] - 2026-12-13
 
 ### Added
