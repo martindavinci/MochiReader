@@ -73,9 +73,10 @@ export function recentList(host, recents, { labels, onOpen, onRemove }) {
  * @param {HTMLElement} host
  * @param {object[]} recents
  * @param {{labels: {title: string, empty: string, missing: string, remove: string}, onOpen: (path: string) => void,
- *   onRemove: (path: string, row: HTMLElement) => void, onOpenFile?: () => void, onClear?: () => void}} options
+ *   onRemove: (path: string, row: HTMLElement) => void, onOpenFile?: () => void, onOpenUrl?: () => void,
+ *   onClear?: () => void}} options
  */
-export function renderRecents(host, recents, { labels, onOpen, onRemove, onOpenFile, onClear }) {
+export function renderRecents(host, recents, { labels, onOpen, onRemove, onOpenFile, onOpenUrl, onClear }) {
   const element = elementIn(host);
   const head = panelHead(host, { glyph: 'clock', title: labels.title, count: recents.length || '' });
   if (recents.length === 0) {
@@ -94,6 +95,11 @@ export function renderRecents(host, recents, { labels, onOpen, onRemove, onOpenF
     const open = element('button', 'btn btn-secondary', t('home.open'));
     open.addEventListener('click', () => onOpenFile());
     foot.append(open);
+  }
+  if (onOpenUrl) {
+    const url = element('button', 'btn btn-secondary', t('url.open'));
+    url.addEventListener('click', () => onOpenUrl());
+    foot.append(url);
   }
   host.replaceChildren(head, body, foot);
 }

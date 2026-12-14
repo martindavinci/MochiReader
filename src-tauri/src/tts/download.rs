@@ -24,6 +24,14 @@ pub struct Http {
     agent: ureq::Agent,
 }
 
+/// The TLS of Windows, with the certificates it trusts.
+pub fn system_tls() -> ureq::tls::TlsConfig {
+    ureq::tls::TlsConfig::builder()
+        .provider(ureq::tls::TlsProvider::NativeTls)
+        .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+        .build()
+}
+
 fn network(error: impl std::fmt::Display) -> TtsError {
     TtsError::Network(error.to_string())
 }
@@ -38,12 +46,8 @@ impl Http {
     }
 
     pub fn with_timeouts(version: &str, connect: Duration, read: Duration) -> Self {
-        let tls = ureq::tls::TlsConfig::builder()
-            .provider(ureq::tls::TlsProvider::NativeTls)
-            .root_certs(ureq::tls::RootCerts::PlatformVerifier)
-            .build();
         let config = ureq::Agent::config_builder()
-            .tls_config(tls)
+            .tls_config(system_tls())
             .https_only(!cfg!(test))
             .user_agent(format!("MochiReader/{version}"))
             .timeout_connect(Some(connect))

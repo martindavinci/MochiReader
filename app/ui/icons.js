@@ -26,6 +26,7 @@ const ICONS = {
   forward: ['0 0 14 14', 1.6, '<path d="M5.5 3l4 4-4 4"/>'],
   info: ['0 0 16 16', 1.4, '<circle cx="8" cy="8" r="6.2"/><path d="M8 7.2v4"/><circle cx="8" cy="4.9" r=".5" fill="currentColor"/>'],
   keyboard: ['0 0 16 16', 1.4, '<rect x="1.5" y="4" width="13" height="8.5" rx="1.5"/><path d="M4 7h.01M6.7 7h.01M9.3 7h.01M12 7h.01M5.5 10h5"/>'],
+  link: ['0 0 16 16', 1.4, '<path d="M6.8 9.2a2.6 2.6 0 0 0 3.7 0l2.3-2.3a2.6 2.6 0 0 0-3.7-3.7L8 4.3"/><path d="M9.2 6.8a2.6 2.6 0 0 0-3.7 0L3.2 9.1a2.6 2.6 0 0 0 3.7 3.7L8 11.7"/>'],
   lock: ['0 0 22 22', 1.5, '<rect x="4" y="9.5" width="14" height="9" rx="2"/><path d="M7 9.5V7a4 4 0 0 1 8 0v2.5"/><circle cx="11" cy="14" r="1" fill="currentColor"/>'],
   marker: ['0 0 16 16', 1.4, '<path d="M9.8 2.6 13.4 6.2 8 11.6H4.4V8z"/><path d="M2.5 14h11"/>'],
   more: ['0 0 16 16', 1.4, '<circle cx="3.5" cy="8" r="1.2" fill="currentColor"/><circle cx="8" cy="8" r="1.2" fill="currentColor"/><circle cx="12.5" cy="8" r="1.2" fill="currentColor"/>'],

@@ -33,9 +33,12 @@ function mount(translation) {
   const pane = document.querySelector('.pane');
   const reader = { translation, progress: () => PROGRESS, onProgress: () => {}, goLeft() {}, goRight() {}, moveSection() {} };
   const chosen = [];
-  const chrome = mountBookChrome(pane, reader, { title: 'A book', onChapter: () => {}, onTranslate: (main) => chosen.push(main) });
+  const saved = [];
+  const chrome = mountBookChrome(pane, reader, {
+    title: 'A book', onChapter: () => {}, onTranslate: (main) => chosen.push(main), onSaveTranslation: (opener) => saved.push(opener),
+  });
   const click = (element) => element.dispatchEvent(new window.Event('click'));
-  return { pane, chrome, chosen, click };
+  return { pane, chrome, chosen, saved, click };
 }
 
 test('the switch is absent for a fixed layout', () => {
@@ -57,6 +60,17 @@ test('Originale and Tradotto say which is the main language and ask for the othe
   translation.change('translated');
   assert.equal(translated.getAttribute('aria-pressed'), 'true');
   assert.match(pane.querySelector('.book-head').textContent, /A book/);
+});
+
+test('the translation can be saved from its first chapter on', () => {
+  const translation = fakeTranslation('translated');
+  const { pane, saved, click } = mount(translation);
+  const save = pane.querySelector('.book-translate-save');
+  assert.equal(save.hidden, true);
+  translation.advance({ done: 1, total: 10 });
+  assert.equal(save.hidden, false);
+  click(save);
+  assert.deepEqual(saved, [save]);
 });
 
 test('while the book is being translated the head says how far it is', () => {

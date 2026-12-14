@@ -9,6 +9,7 @@ const MASCOT = 'assets/mochi-256.png';
 const BRAND_PX = 24;
 const WELCOME_PX = 112;
 const OPEN_KEY = 'Ctrl+O';
+const URL_KEY = 'Ctrl+L';
 // The three keys worth knowing, on the first page.
 const KEYS = [['F5', 'home.keyRead'], ['Ctrl+D', 'home.keyBookmark'], ['← →', 'home.keyPage']];
 
@@ -32,10 +33,10 @@ export function mascot(doc, size) {
  * @param {HTMLElement} host
  * @param {object[]} recents As the state keeps them, the newest first.
  * @param {{labels: {title: string, missing: string, remove: string}, onOpen: (path: string) => void,
- *   onRemove: (path: string, row: HTMLElement) => void, onOpenFile: () => void, onBookmarks: (opener: Element) => void,
- *   onOptions: (opener: Element) => void, onClear: () => void}} options
+ *   onRemove: (path: string, row: HTMLElement) => void, onOpenFile: () => void, onOpenUrl: (opener: Element) => void,
+ *   onBookmarks: (opener: Element) => void, onOptions: (opener: Element) => void, onClear: () => void}} options
  */
-export function renderHome(host, recents, { labels, onOpen, onRemove, onOpenFile, onBookmarks, onOptions, onClear }) {
+export function renderHome(host, recents, { labels, onOpen, onRemove, onOpenFile, onOpenUrl, onBookmarks, onOptions, onClear }) {
   const doc = host.ownerDocument;
   const element = elementIn(host);
 
@@ -53,6 +54,17 @@ export function renderHome(host, recents, { labels, onOpen, onRemove, onOpenFile
     button.append(icon(doc, 'folder'), element('span', undefined, t('home.open')), element('span', 'kbd', OPEN_KEY));
     button.addEventListener('click', () => onOpenFile());
     return button;
+  };
+
+  /** The two ways in: a file of this computer, and an address of the web. */
+  const ways = (className) => {
+    const url = element('button', `btn btn-secondary ${className}`);
+    named(url, t('url.open'), URL_KEY);
+    url.append(icon(doc, 'link'), element('span', undefined, t('url.open')));
+    url.addEventListener('click', () => onOpenUrl(url));
+    const row = element('div', 'home-ways');
+    row.append(openButton(className), url);
+    return row;
   };
 
   const head = element('header', 'home-head');
@@ -78,7 +90,7 @@ export function renderHome(host, recents, { labels, onOpen, onRemove, onOpenFile
       mascot(doc, WELCOME_PX),
       element('h1', undefined, t('home.welcome')),
       element('p', undefined, t('home.intro')),
-      openButton('btn-large'),
+      ways('btn-large'),
       element('p', 'welcome-drop', t('home.drop')),
       keys,
     );
@@ -91,7 +103,7 @@ export function renderHome(host, recents, { labels, onOpen, onRemove, onOpenFile
     const title = element('div', 'home-title');
     const words = element('div');
     words.append(element('h1', 'recents-title', labels.title), element('p', 'home-hint', `${t('home.hint')} ${t('home.paste')}`));
-    title.append(words, openButton('home-open'));
+    title.append(words, ways('home-open'));
     const clear = element('button', 'link-button recents-clear', t('recents.clear'));
     clear.addEventListener('click', () => onClear());
     page.append(title, recentList(host, recents, { labels, onOpen, onRemove }), clear);

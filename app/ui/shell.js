@@ -2,7 +2,7 @@
 import { getLang, getLocale, loadLang, t } from '../core/i18n.js';
 import { resolveKey } from '../core/keys.js';
 import { linkAction } from '../core/links.js';
-import { fileName, isBook, isSupported, OPENABLE_EXTENSIONS } from '../core/paths.js';
+import { fileName, isBook, isSupported, kindOf, OPENABLE_EXTENSIONS } from '../core/paths.js';
 import { Tabs } from '../core/tabs.js';
 import { bookStyle } from '../readers/epub-style.js';
 import { openMarkdown } from '../readers/markdown.js';
@@ -38,6 +38,10 @@ const CODE_NOT_FOUND = 'not_found';
 const CODE_TIMEOUT = 'timeout';
 const CODE_UNREADABLE = 'unreadable';
 const KIND_PDF = 'pdf';
+// What the translation of a book can be saved as, by the extension of the file.
+const FORMAT_EPUB = 'epub';
+const FORMAT_MARKDOWN = 'md';
+const FORMAT_TEXT = 'txt';
 const KEY_DOWN = 'keydown';
 const DARK_SYSTEM_THEME = '(prefers-color-scheme: dark)';
 const THEME_SYSTEM = 'system';
@@ -59,12 +63,15 @@ const PANEL_VOICE_HELP = 'voice-help';
 const PANEL_TABS = 'tabs';
 const PANEL_SHORTCUTS = 'shortcuts';
 const PANEL_VOICES = 'voices';
+const PANEL_URL = 'url';
 const PIPER_PREFIX = 'piper:';
 const KOKORO_PREFIX = 'kokoro:';
 /** A voice downloaded to this PC, by its id as the reader speaks with it. */
 const downloadedId = (id) => typeof id === 'string' && (id.startsWith(PIPER_PREFIX) || id.startsWith(KOKORO_PREFIX));
 const DOWNLOAD_EVENT = 'tts-download';
 const MODEL_DOWNLOAD_EVENT = 'translation-download';
+// Why an address did not open, each with a message of its own.
+const URL_ERRORS = new Set(['address', 'network', 'status', 'unsupported', 'tooLarge', 'disk', 'noText']);
 // How often the head of a book tells how far a model download is.
 const MODEL_STATUS_MS = 500;
 const PERCENT = 100;
@@ -173,6 +180,7 @@ function moreMenuItems() {
   const entry = activeEntry();
   return [
     { label: t('tools.open'), glyph: 'folder', keys: 'Ctrl+O', run: pickFiles },
+    { label: t('url.title'), glyph: 'link', keys: 'Ctrl+L', run: () => showPanel(PANEL_URL) },
     { label: t('tools.recents'), glyph: 'clock', keys: 'Ctrl+R', run: () => showPanel(PANEL_RECENTS) },
     { label: t('tools.bookmarks'), glyph: 'bookmark', keys: 'Ctrl+B', run: () => showPanel(PANEL_BOOKMARKS) },
     { label: t('highlights.title'), glyph: 'marker', keys: 'Ctrl+H', disabled: !entry?.reader, run: () => showPanel(PANEL_HIGHLIGHTS) },
@@ -329,6 +337,7 @@ function drawRecents(recents, row) {
     onOpen: openingRow(openPath),
     onRemove: rowGuard.remove(removeRecent),
     onOpenFile: pickFiles,
+    onOpenUrl: (opener) => togglePanel(PANEL_URL, opener),
     onBookmarks: (opener) => togglePanel(PANEL_BOOKMARKS, opener),
     onOptions: (opener) => togglePanel(PANEL_OPTIONS, opener),
     onClear: clearRecents,
@@ -748,6 +757,7 @@ async function dressBook(entry, reader) {
       },
       onTranslate: (main) => chooseBookLanguage(entry, main),
       onPrevEnd: () => goToPrevEnd(entry),
+      onSaveTranslation: (opener) => chooseTranslationFormat(entry, opener),
     });
   } catch (error) {
     // The book can be read without them.
@@ -769,6 +779,56 @@ async function chooseBookLanguage(entry, main) {
   } catch (error) {
     console.warn(error);
     showToast(t('translate.failed'), { glyph: 'alert' });
+  }
+}
+
+/** The translation of a book, as a file of its own. A book made from a PDF has no EPUB to copy. */
+async function chooseTranslationFormat(entry, opener) {
+  const { openMenu } = await import('./menu.js');
+  const { right, bottom } = opener.getBoundingClientRect();
+  const formats = [
+    ...(entry.kind === KIND_PDF ? [] : [{ label: 'EPUB', format: FORMAT_EPUB }]),
+    { label: 'Markdown', format: FORMAT_MARKDOWN },
+    { label: t('translate.plainText'), format: FORMAT_TEXT },
+  ];
+  openMenu(document, { x: right, y: bottom + GAP_PX, fromRight: true }, formats.map(({ label, format }) => ({
+    label, glyph: 'down', run: () => saveTranslation(entry, format),
+  })));
+}
+
+async function saveTranslation(entry, format) {
+  const translation = entry.reader?.translation;
+  if (!translation) return;
+  entry.chrome?.showStatus(t('translate.saving'));
+  try {
+    const [{ translatedPages, translatedText }, { exportName }, { languageName }] = await Promise.all([
+      import('../translate/export.js'),
+      import('../core/highlights.js'),
+      import('../speech/engine-web.js'),
+    ]);
+    const lang = translation.target();
+    const name = `${exportName(entry.title, languageName(lang))}.${format}`;
+    const made = format === FORMAT_EPUB
+      ? await translatedPages(translation)
+      : await translatedText(translation, { title: entry.title, plain: format === FORMAT_TEXT });
+    const save = {
+      [FORMAT_EPUB]: () => invoke('save_translated_epub', { name, source: entry.path, lang, pages: made.pages }),
+      [FORMAT_MARKDOWN]: () => invoke('save_markdown_as', { name, text: made.text }),
+      [FORMAT_TEXT]: () => invoke('save_text_as', { name, text: made.text }),
+    }[format];
+    const path = await save();
+    if (!path) return;
+    const { done, total } = made;
+    const saved = { name: fileName(path), done, total };
+    showToast(t(done < total ? 'translate.savedPart' : 'highlights.exported', saved), {
+      glyph: 'check',
+      action: { label: t('paste.open'), run: () => openPath(path) },
+    });
+  } catch (error) {
+    console.warn(error);
+    showToast(t('highlights.exportFailed'), { glyph: 'alert' });
+  } finally {
+    entry.chrome?.showStatus(null);
   }
 }
 
@@ -1142,6 +1202,7 @@ async function drawRecentsPanel(row) {
         closePanel();
         pickFiles();
       },
+      onOpenUrl: () => showPanel(PANEL_URL),
       onClear: clearRecents,
       onOpen: openingRow((path) => {
         closePanel();
@@ -1689,6 +1750,7 @@ function stepTextSize(delta) {
 
 const PANELS = {
   [PANEL_RECENTS]: drawRecentsPanel,
+  [PANEL_URL]: drawUrlPanel,
   [PANEL_BOOKMARKS]: drawBookmarksPanel,
   [PANEL_DOCUMENT_BOOKMARKS]: drawDocumentBookmarksPanel,
   [PANEL_TOC]: drawTocPanel,
@@ -1704,8 +1766,11 @@ async function showPanel(name, opener) {
   if (name === PANEL_OPTIONS) appVersion ||= await getVersion();
   panels.show(name);
   placePanel(opener);
-  await PANELS[name]();
-  if (panels.current() === name) panels.focus();
+  const drawn = await PANELS[name]();
+  if (panels.current() !== name) return;
+  panels.focus();
+  // A panel with a field to write in has the focus there.
+  drawn?.focus?.();
 }
 
 function togglePanel(name, opener) {
@@ -1778,6 +1843,56 @@ async function onPaste(event) {
   }
 }
 
+async function drawUrlPanel() {
+  const { renderUrlPanel } = await import('./url-panel.js');
+  return panels.current() === PANEL_URL ? renderUrlPanel(panelHost, { onOpen: openAddress }) : null;
+}
+
+/** @returns {Promise<string>} The path of the file an address gave, or of the document made from its page. */
+async function fetchAddress(url) {
+  const found = await invoke('fetch_web', { url });
+  if (found.kind === 'file') return found.path;
+  const { decodePage, pageDocument } = await import('../core/web-page.js');
+  const html = decodePage(new Uint8Array(await invoke('take_web_page')), found.charset);
+  // Parsed apart from the app: its scripts do not run, and nothing it names is asked for.
+  const made = pageDocument(new DOMParser().parseFromString(html, 'text/html'), found.url);
+  if (!made) throw { code: 'noText' };
+  return invoke('keep_web_page', made);
+}
+
+/** One address at a time: the app holds one page for it. */
+let addressTurn = Promise.resolve();
+
+/** Opens what is at an address. If its panel was closed meanwhile, the document only joins the recent files. */
+async function openAddress(typed, form) {
+  const { webAddress } = await import('../core/web-page.js');
+  const url = webAddress(typed);
+  if (!url) {
+    form.fail(t('url.error.address'));
+    return;
+  }
+  const turn = addressTurn.then(() => fetchAddress(url));
+  addressTurn = turn.catch(() => {});
+  try {
+    const path = await turn;
+    if (form.isOpen()) {
+      closePanel();
+      await openPath(path);
+      return;
+    }
+    const name = fileName(path);
+    await invoke('state_touch_recent', { path, kind: kindOf(path), title: name });
+    await redrawRecents();
+    showToast(t('paste.added', { name }), { glyph: 'check', action: { label: t('paste.open'), run: () => openPath(path) } });
+  } catch (error) {
+    console.warn(error);
+    const code = URL_ERRORS.has(error?.code) ? error.code : 'network';
+    const message = t(`url.error.${code}`, { status: error?.status ?? '' });
+    if (form.isOpen()) form.fail(message);
+    else showToast(message, { glyph: 'alert' });
+  }
+}
+
 async function pickFiles() {
   const paths = await openDialog({
     title: t('dialog.open'),
@@ -1789,6 +1904,7 @@ async function pickFiles() {
 
 const SHORTCUTS = {
   'file.open': pickFiles,
+  'panel.url': () => togglePanel(PANEL_URL),
   'tab.close': () => {
     const active = tabs.active();
     if (active) closeTab(active.id);

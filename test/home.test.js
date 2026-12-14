@@ -20,6 +20,7 @@ function draw(recents) {
     onOpen: (path) => asked.push(['open', path]),
     onRemove: (path) => asked.push(['remove', path]),
     onOpenFile: () => asked.push(['openFile']),
+    onOpenUrl: () => asked.push(['openUrl']),
     onBookmarks: () => asked.push(['bookmarks']),
     onOptions: () => asked.push(['options']),
     onClear: () => asked.push(['clear']),
@@ -44,6 +45,16 @@ test('with recent files the page lists them instead, with the way to open anothe
   click(host.querySelector('.recents-clear'));
   click(host.querySelector('.btn-primary'));
   assert.deepEqual(asked, [['open', 'C:\\x\\a.md'], ['clear'], ['openFile']]);
+});
+
+test('an address of the web can be opened from the welcome and from the list', () => {
+  for (const recents of [[], [RECENT]]) {
+    const { host, asked, click } = draw(recents);
+    const url = host.querySelector('.home-ways .btn-secondary');
+    assert.equal(url.textContent, en['url.open']);
+    click(url);
+    assert.deepEqual(asked, [['openUrl']]);
+  }
 });
 
 test('the head offers the bookmarks and the options, which have no other way in without a key', () => {

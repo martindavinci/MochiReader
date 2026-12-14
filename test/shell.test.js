@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseHTML } from 'linkedom';
+import { DOMParser, parseHTML } from 'linkedom';
 import en from '../app/lang/en.js';
 import it from '../app/lang/it.js';
 import { MEDIA_PRESS_WINDOW_MS } from '../app/speech/media-keys.js';
@@ -81,6 +81,7 @@ async function startShell(openDocument, {
     positions: new Map(Object.entries(positions)),
     touched: [],
     pasted: [],
+    web: { answer: null, html: '', kept: [] },
     saved: [],
     asked: [],
     closed: 0,
@@ -143,6 +144,12 @@ async function startShell(openDocument, {
     keep_pasted_text: (file) => {
       state.pasted.push(file);
       return `C:\\data\\pasted\\${file.title}.${file.markdown ? 'md' : 'txt'}`;
+    },
+    fetch_web: (args) => state.web.answer(args.url),
+    take_web_page: () => new TextEncoder().encode(state.web.html).buffer,
+    keep_web_page: ({ title, text }) => {
+      state.web.kept.push({ title, text });
+      return `C:\\data\\downloaded\\${title}.md`;
     },
     state_remove_recent: ({ path }) => {
       state.recents = state.recents.filter((recent) => recent.path !== path);
@@ -1881,6 +1888,62 @@ test('a paste with no text says so, and with a document in front only its panel 
   await paste(shell, 'Some text');
   assert.equal(shell.state.pasted.length, 1);
   assert.equal(shell.state.pasted[0].markdown, false);
+});
+
+/** Types an address in the panel of Ctrl+L and sends it. */
+async function openAddress(shell, address) {
+  await shell.press('l', { ctrl: true });
+  for (let turn = 0; turn < BOOK_TURNS; turn += 1) await shell.settled();
+  const form = shell.panel().querySelector('.url-form');
+  form.querySelector('.url-input').value = address;
+  form.dispatchEvent(new shell.window.Event('submit', { cancelable: true }));
+  for (let turn = 0; turn < BOOK_TURNS; turn += 1) await shell.settled();
+  return form;
+}
+
+test('an address of a page opens a document of its text, named after the page', async () => {
+  const shell = await startShell(async (path) => markdownDoc(path, 'Testo'), { options: { language: 'en' } });
+  globalThis.DOMParser = DOMParser;
+  shell.state.web.answer = (url) => ({ kind: 'page', url, charset: null });
+  shell.state.web.html = '<!doctype html><html><head><title>A page</title></head><body><p>Perché no</p></body></html>';
+  await openAddress(shell, 'e.org/a');
+  const [kept] = shell.state.web.kept;
+  assert.equal(kept.title, 'A page');
+  assert.match(kept.text, /source: https:\/\/e\.org\/a\n[^]*Perché no/);
+  assert.deepEqual(shell.calls, ['C:\\data\\downloaded\\A page.md']);
+  assert.equal(shell.panel().hidden, true);
+});
+
+test('an address of a file opens the file, and only joins the recent ones if its panel was closed meanwhile', async () => {
+  const shell = await startShell(async (path) => markdownDoc(path, 'Testo'), { options: { language: 'en' } });
+  const path = 'C:\\data\\downloaded\\a.md';
+  let arrive;
+  shell.state.web.answer = () => new Promise((resolve) => {
+    arrive = () => resolve({ kind: 'file', path });
+  });
+  await openAddress(shell, 'https://e.org/a.md');
+  await shell.press('Escape');
+  arrive();
+  for (let turn = 0; turn < BOOK_TURNS; turn += 1) await shell.settled();
+  assert.deepEqual(shell.calls, []);
+  assert.deepEqual(shell.state.touched, [{ path, kind: 'markdown', title: 'a.md' }]);
+  await shell.click(shell.toast().querySelector('button'));
+  assert.deepEqual(shell.calls, [path]);
+});
+
+test('an address that does not open says why in its panel, and can be corrected', async () => {
+  const shell = await startShell(async (path) => markdownDoc(path, 'Testo'), { options: { language: 'en' } });
+  shell.state.web.answer = async () => {
+    throw { code: 'status', status: 403 };
+  };
+  const form = await openAddress(shell, 'nothing');
+  const note = form.querySelector('.url-note');
+  assert.equal(note.textContent, en['url.error.address']);
+  form.querySelector('.url-input').value = 'e.org';
+  form.dispatchEvent(new shell.window.Event('submit', { cancelable: true }));
+  for (let turn = 0; turn < BOOK_TURNS; turn += 1) await shell.settled();
+  assert.equal(note.textContent, en['url.error.status'].replace('{status}', '403'));
+  assert.ok(!form.querySelector('button').disabled);
 });
 
 test('Ctrl+F finds words in the document, and the keys that write stay with the words', async () => {

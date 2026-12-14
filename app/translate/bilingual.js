@@ -100,6 +100,31 @@ export function translateBlocks(doc, blocks, texts, { lang }) {
 }
 
 /**
+ * Leaves the translation alone in a page, as a book in that language has it. The blocks that have none stay as they are.
+ * @param {Document} doc A page as its file has it, on its way to another file.
+ * @param {(string|null)[]} texts One per block of `translatableBlocks`.
+ * @param {{lang: string}} options The language of the translation.
+ * @returns {boolean} False, with nothing changed, when the texts are not those of this page.
+ */
+export function replaceWithTranslation(doc, texts, { lang }) {
+  const blocks = translatableBlocks(doc.body);
+  if (blocks.length !== texts.length) return false;
+  blocks.forEach((block, i) => {
+    if (texts[i] == null) return;
+    const sources = [...block.querySelectorAll('img')].map((img) => img.getAttribute('src'));
+    block.replaceChildren(...htmlNodes(doc, texts[i]));
+    [...block.querySelectorAll('img')].forEach((img, k) => {
+      if (sources[k]) img.setAttribute('src', sources[k]);
+      else img.remove();
+    });
+  });
+  const root = doc.documentElement;
+  root.setAttribute('lang', lang);
+  if (root.hasAttribute('xml:lang')) root.setAttribute('xml:lang', lang);
+  return true;
+}
+
+/**
  * The engine writes HTML (`<br>` unclosed), and a chapter is often XHTML, whose own parser refuses it: the translation
  * is read as HTML and its nodes brought into the chapter.
  */

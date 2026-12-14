@@ -404,7 +404,7 @@ fn relative_path(url: &str) -> Option<PathBuf> {
     (!rooted && !path.as_os_str().is_empty()).then_some(path)
 }
 
-fn percent_decoded(text: &str) -> String {
+pub(crate) fn percent_decoded(text: &str) -> String {
     let bytes = text.as_bytes();
     let hex = |at: usize| {
         bytes

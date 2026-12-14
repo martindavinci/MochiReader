@@ -26,42 +26,55 @@ impl PastedFolder {
     /// Writes the text in a file named after `title`. The same text pasted again gives the file it already has, and
     /// another text with the same title gets a number.
     pub fn keep(&self, title: &str, markdown: bool, text: &str) -> io::Result<PathBuf> {
-        fs::create_dir_all(&self.0)?;
-        let stem = file_stem(title);
         let extension = if markdown {
             MARKDOWN_EXTENSION
         } else {
             TEXT_EXTENSION
         };
-        let mut copy = 1usize;
-        loop {
-            let name = if copy == 1 {
-                format!("{stem}.{extension}")
-            } else {
-                format!("{stem} ({copy}).{extension}")
-            };
-            let path = self.0.join(name);
-            match OpenOptions::new().write(true).create_new(true).open(&path) {
-                Ok(mut file) => {
-                    let written = file.write_all(text.as_bytes());
-                    drop(file);
-                    if let Err(error) = written {
-                        // Half a text is not what was pasted.
-                        let _ = fs::remove_file(&path);
-                        return Err(error);
-                    }
+        keep_text(&self.0, title, extension, text)
+    }
+}
+
+/// Writes `text` in a file of `folder` named after `title`, unless one of that name already has it.
+pub fn keep_text(folder: &Path, title: &str, extension: &str, text: &str) -> io::Result<PathBuf> {
+    fs::create_dir_all(folder)?;
+    for path in paths_for(folder, title, extension) {
+        match OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(mut file) => {
+                let written = file.write_all(text.as_bytes());
+                drop(file);
+                if let Err(error) = written {
+                    // Half a text is not what was asked for.
+                    let _ = fs::remove_file(&path);
+                    return Err(error);
+                }
+                return Ok(path);
+            }
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                if fs::read(&path).is_ok_and(|kept| kept == text.as_bytes()) {
                     return Ok(path);
                 }
-                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
-                    if fs::read(&path).is_ok_and(|kept| kept == text.as_bytes()) {
-                        return Ok(path);
-                    }
-                    copy += 1;
-                }
-                Err(error) => return Err(error),
             }
+            Err(error) => return Err(error),
         }
     }
+    unreachable!("the numbers of the copies do not end")
+}
+
+/// The files a document with this title can go to, in the order to try them: its own name, then the numbered ones.
+pub fn paths_for<'a>(
+    folder: &'a Path,
+    title: &str,
+    extension: &'a str,
+) -> impl Iterator<Item = PathBuf> + 'a {
+    let stem = file_stem(title);
+    (1usize..).map(move |copy| {
+        folder.join(if copy == 1 {
+            format!("{stem}.{extension}")
+        } else {
+            format!("{stem} ({copy}).{extension}")
+        })
+    })
 }
 
 fn is_device(stem: &str) -> bool {

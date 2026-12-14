@@ -14,12 +14,14 @@ pub mod timing;
 pub mod translate;
 pub mod tts;
 pub mod vault;
+mod web;
 
 use docs::{Docs, OpenError, OpenedDoc, PendingPaths};
 use launch::{Launch, MeasureOpen};
 use pasted::PastedFolder;
 use serde_json::{json, Map, Value};
 use state::{AppState, Bookmark, Highlight, Recent, Store};
+use std::collections::HashMap;
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::Path;
@@ -29,6 +31,7 @@ use std::time::Duration;
 use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
+use web::{Fetched, WebError, WebFolder};
 
 const MAIN_WINDOW: &str = "main";
 const SPEECH_SETTINGS: &str = "ms-settings:speech";
@@ -157,6 +160,29 @@ fn keep_pasted_text(
         .map_err(|error| error.to_string())
 }
 
+/// Asks an address of the web for what it has: a file comes back as the path it was kept at, a page waits for
+/// `take_web_page`.
+#[tauri::command]
+async fn fetch_web(url: String, app: AppHandle) -> Result<Fetched, WebError> {
+    web::off_the_workers(move || app.state::<WebFolder>().fetch(&url)).await
+}
+
+/// The bytes of the page `fetch_web` found, once.
+#[tauri::command]
+fn take_web_page(web: State<'_, WebFolder>) -> tauri::ipc::Response {
+    tauri::ipc::Response::new(web.take_page())
+}
+
+/// Makes a Markdown file of the text of a page, and answers with its path.
+#[tauri::command(async)]
+fn keep_web_page(
+    title: String,
+    text: String,
+    web: State<'_, WebFolder>,
+) -> Result<String, WebError> {
+    web.keep_page(&title, &text)
+}
+
 #[tauri::command(async)]
 fn state_recent_progress(path: String, chapter: u32, chapters: u32, store: State<'_, Store>) {
     store.set_recent_progress(&path, chapter, chapters);
@@ -265,19 +291,63 @@ fn save_markdown_as(
     text: String,
     window: WebviewWindow,
 ) -> Result<Option<String>, String> {
+    save_as(&window, &name, ("Markdown", "md"), |path| {
+        std::fs::write(path, text).map_err(|error| error.to_string())
+    })
+}
+
+/// Asks where a file goes and has `write` put it there. `None` if the reader changed their mind.
+fn save_as(
+    window: &WebviewWindow,
+    name: &str,
+    (label, extension): (&str, &str),
+    write: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<Option<String>, String> {
     let chosen = window
         .dialog()
         .file()
-        .set_parent(&window)
+        .set_parent(window)
         .set_file_name(name)
-        .add_filter("Markdown", &["md"])
+        .add_filter(label, &[extension])
         .blocking_save_file();
     let Some(chosen) = chosen else {
         return Ok(None);
     };
     let path = chosen.into_path().map_err(|error| error.to_string())?;
-    std::fs::write(&path, text).map_err(|error| error.to_string())?;
+    write(&path)?;
     Ok(Some(path.to_string_lossy().into_owned()))
+}
+
+/// Saves the translation of a book as plain text, where the reader says.
+#[tauri::command(async)]
+fn save_text_as(
+    name: String,
+    text: String,
+    window: WebviewWindow,
+) -> Result<Option<String>, String> {
+    save_as(&window, &name, ("Text", "txt"), |path| {
+        std::fs::write(path, text).map_err(|error| error.to_string())
+    })
+}
+
+/// Saves a copy of an EPUB the app has opened, where the reader says, with `pages` (by their name in the book) in place
+/// of its own and `lang` as its language.
+#[tauri::command(async)]
+fn save_translated_epub(
+    name: String,
+    source: String,
+    lang: String,
+    pages: HashMap<String, String>,
+    docs: State<'_, Docs>,
+    window: WebviewWindow,
+) -> Result<Option<String>, String> {
+    let source = docs
+        .roots()
+        .allows(Path::new(&source))
+        .map_err(|status| status.to_string())?;
+    save_as(&window, &name, ("EPUB", "epub"), |path| {
+        translate::epub::save(&source, path, &lang, &pages).map_err(|error| error.to_string())
+    })
 }
 
 /// The licenses, as the app carries them. Read only when asked for, and decompressed away from the page.
@@ -650,6 +720,9 @@ pub fn run() {
             state_get,
             state_touch_recent,
             keep_pasted_text,
+            fetch_web,
+            take_web_page,
+            keep_web_page,
             state_remove_recent,
             state_recent_progress,
             state_clear_recents,
@@ -669,6 +742,8 @@ pub fn run() {
             state_save_highlight,
             state_remove_highlight,
             save_markdown_as,
+            save_text_as,
+            save_translated_epub,
             close_ready,
             licenses_text,
             tts::tts_speak,
@@ -709,6 +784,10 @@ pub fn run() {
             let folder = state_folder(app)?;
             app.manage(Store::load(&folder, timing::now_unix_ms()));
             app.manage(PastedFolder::inside(&folder));
+            app.manage(WebFolder::inside(
+                &folder,
+                &app.package_info().version.to_string(),
+            ));
             manage_voices(app)?;
             manage_translation(app)?;
             Ok(create_window(app)?)

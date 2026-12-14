@@ -13,10 +13,12 @@ const SINGLE = 'single';
 /**
  * @param {{key: string, sourceLang: string|null, target: string, layout: string, fixedLayout: boolean,
  *   sections: number, shown: () => {doc: Document, index: number}[], sourceOf: (index: number) => Promise<Document>,
+ *   partOf?: (index: number) => Promise<{id: string, inOrder: boolean, doc: Document}>,
  *   invoke: (command: string, args?: object) => Promise<*>, makeEngine: () => object, pendingText: string}} options
+ *   `partOf` gives a section as its file has it, for a book made of the translation.
  */
 export function createReaderTranslation({
-  key, sourceLang, target, layout, fixedLayout, sections, shown, sourceOf, invoke, makeEngine, pendingText,
+  key, sourceLang, target, layout, fixedLayout, sections, shown, sourceOf, partOf, invoke, makeEngine, pendingText,
 }) {
   const from = catalogLanguage(sourceLang);
   const to = catalogLanguage(target);
@@ -122,6 +124,19 @@ export function createReaderTranslation({
     /** Resolves once the sections on screen show the translation they already have: none is waited for. */
     async shownReady() {
       await Promise.all(shownDocs().filter(({ index }) => book?.known(index)).map(({ doc, index }) => fill(doc, index)));
+    },
+    /** The language translated into. */
+    target: () => to,
+    /** Each section as its file has it, with the translation it already has: none is waited for. */
+    async* parts() {
+      for (let index = 0; index < sections; index += 1) {
+        try {
+          yield { ...await partOf(index), texts: await book?.cached(index) ?? null };
+        } catch (error) {
+          // A damaged section, or a picture in the reading order, has no page to give.
+          console.warn(error);
+        }
+      }
     },
     want: (index) => book?.want(index),
     progress: () => book?.progress() ?? null,

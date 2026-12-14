@@ -6,6 +6,7 @@ import { isBook } from './paths.js';
 /** Chords that always mean the same action. `+` needs shift on some layouts, and `=` is its unshifted key there. */
 const FIXED = new Map([
   ['ctrl+o', 'file.open'],
+  ['ctrl+l', 'panel.url'],
   ['ctrl+w', 'tab.close'],
   ['ctrl+tab', 'tab.next'],
   ['ctrl+r', 'panel.recents'],

@@ -374,6 +374,7 @@ export function renderTabList(host, tabs, { onGo }) {
 const SHORTCUTS = [
   ['shortcuts.files', [
     ['Ctrl+O', 'tools.open'],
+    ['Ctrl+L', 'url.title'],
     ['Ctrl+W', 'tools.closeTab'],
     ['Ctrl+Tab', 'shortcuts.nextTab'],
     ['Ctrl+R', 'tools.recents'],

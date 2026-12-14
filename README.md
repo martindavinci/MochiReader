@@ -34,6 +34,7 @@ Double-click a file and read it, or have it read aloud. What you read never leav
 - Can stop reading at the end of each chapter, if you turn it on in Options; Resume goes on with the next one. A sleep timer in the reading bar pauses the voice after some minutes, or at the end of the chapter.
 - Finds words in a document or a whole book, whatever their capitals and accents, with the results listed by chapter. In a translated book it searches the language shown.
 - Ctrl+V on the recent files makes a document of the text you copied, ready to open or be read aloud.
+- Opens an address of the web: a file it can read is downloaded, and a page becomes a document with its text, under the title of the page.
 - Table of contents, bookmarks with undo, and recent files, each a click away beside the tabs. The bookmark button lists the bookmarks of the document being read and adds one where you are.
 - Highlights in four colours, each with a note, in documents and books. They can be exported as a Markdown file.
 - EPUB books that come with a recording are read by it, marking the text as it goes.
@@ -41,7 +42,7 @@ Double-click a file and read it, or have it read aloud. What you read never leav
 - The text runs at its usual width, or wider for a large screen; a translation side by side gets twice the room.
 - Light and dark themes, or the one Windows uses. Nine languages: English, Italian, German, Spanish, French, Portuguese (Brazil), Japanese, Korean and Simplified Chinese. Every action has a key, and F1 lists them.
 - The speed and the volume of the voice from the reading bar, kept between sessions.
-- Translates books and documents offline with the models of Firefox Translations: EPUB and PDF, Markdown, text, Word, OpenDocument and RTF. Original | Translated at the top of a book, or in the corner of a document, chooses the language shown and read aloud; the voice never mixes the two, and waits for a chapter not translated yet. In Options a translated book shows one language at a time, both side by side, or each paragraph followed by its translation. The chapter on screen comes first, then the rest of the book in the background, kept on disk. Places and bookmarks stay the same with or without the translation.
+- Translates books and documents offline with the models of Firefox Translations: EPUB and PDF, Markdown, text, Word, OpenDocument and RTF. Original | Translated at the top of a book, or in the corner of a document, chooses the language shown and read aloud; the voice never mixes the two, and waits for a chapter not translated yet. In Options a translated book shows one language at a time, both side by side, or each paragraph followed by its translation. The chapter on screen comes first, then the rest of the book in the background, kept on disk. Places and bookmarks stay the same with or without the translation. The button beside Original | Translated saves the translation of a book as an EPUB, Markdown or text file.
 
 <p align="center">
   <img src="docs/screenshots/reading-aloud.png" width="49%" alt="A Markdown note being read aloud, with the sentence highlighted and the reading bar at the bottom" valign="top">
@@ -83,17 +84,20 @@ The language to translate into is the language of the app unless you choose anot
 
 ## Privacy
 
-MochiReader sends nothing about you or what you read. It connects to the internet only when you ask it to download a voice, or to play the sample of one, from [rhasspy/piper-voices](https://huggingface.co/rhasspy/piper-voices) on Hugging Face, at a fixed revision, or to download a translation model from Mozilla's servers. Translating happens entirely on your computer.
+MochiReader sends nothing about you or what you read. It connects to the internet only when you ask it to open an address, to download a voice, or to play the sample of one, from [rhasspy/piper-voices](https://huggingface.co/rhasspy/piper-voices) on Hugging Face, at a fixed revision, or to download a translation model from Mozilla's servers. Translating happens entirely on your computer.
 
 Every file is checked against the SHA-256 the app carries before it is used. Opening the voice manager connects to nothing. Reading aloud happens entirely on your computer.
 
 A text you paste on the recent files is kept as a file in `%APPDATA%\io.github.martindavinci.mochireader\pasted` (in the `data` folder of a portable copy). Removing it from the list leaves the file there.
+
+Opening an address asks only the site it names, without running the scripts of the page or loading its pictures. The site sees the request as it would from a browser, named `MochiReader`. What it gives is kept in the `downloaded` folder, beside `pasted`.
 
 ## Keyboard
 
 | Keys | Action |
 | --- | --- |
 | `Ctrl+O` | Open a file |
+| `Ctrl+L` | Open from URL |
 | `Ctrl+W` / `Ctrl+Tab` | Close the tab / next tab |
 | `F5` or `Ctrl+Shift+S` | Read aloud |
 | `Space` | Pause and resume, while reading |

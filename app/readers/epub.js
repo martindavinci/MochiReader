@@ -477,6 +477,10 @@ export function makeReader(view, { key, title, onInput = () => {}, place = null,
     sections: view.book.sections.length,
     shown: () => shownDocs().map(({ doc, index }) => ({ doc, index: index ?? view.renderer.index })),
     sourceOf: (index) => sectionSource(view.book, index, translating),
+    partOf: async (index) => {
+      const section = view.book.sections[index];
+      return { id: section.id, inOrder: section.linear !== NOT_IN_READING_ORDER, doc: await section.createDocument() };
+    },
     invoke: translating.invoke,
     makeEngine: translating.makeEngine,
     pendingText: translating.pendingText,

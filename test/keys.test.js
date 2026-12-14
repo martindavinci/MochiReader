@@ -15,6 +15,7 @@ const inEveryContext = (event, action) => {
 
 test('ctrl+o, ctrl+w and ctrl+tab open, close and cycle tabs', () => {
   inEveryContext({ key: 'o', ctrl: true }, 'file.open');
+  inEveryContext({ key: 'l', ctrl: true }, 'panel.url');
   inEveryContext({ key: 'w', ctrl: true }, 'tab.close');
   inEveryContext({ key: 'Tab', ctrl: true }, 'tab.next');
 });

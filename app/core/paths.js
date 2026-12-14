@@ -17,6 +17,12 @@ export function fileName(path) {
   return path.split(SEPARATORS).at(-1);
 }
 
+/** @param {string} path Of a file the app opens. @returns {string} Its kind, as the app calls it when it opens it. */
+export function kindOf(path) {
+  const extension = fileName(path).split('.').at(-1).toLowerCase();
+  return extension === 'md' ? 'markdown' : extension;
+}
+
 /** @param {string} path Whether the app can open the file in a tab. */
 export function isSupported(path) {
   return OPENABLE.test(fileName(path));

@@ -12,12 +12,14 @@ const BOOK = 'foliate-view, .book-stage';
  * @param {HTMLElement} pane Holds the view of the book.
  * @param {import('../readers/reader.js').Reader} reader
  * @param {{title: string, onChapter: (chapter: number, chapters: number) => void,
- *   onTranslate?: (main: 'original'|'translated') => void, onPrevEnd?: () => void}} options `onPrevEnd` goes to the end
- *   of the chapter before.
+ *   onTranslate?: (main: 'original'|'translated') => void, onPrevEnd?: () => void,
+ *   onSaveTranslation?: (opener: Element) => void}} options `onPrevEnd` goes to the end of the chapter before.
  * @returns {{destroy: () => void, offerDownload: (offer: {text: string, onAccept: () => void}) => void,
  *   showStatus: (text: string|null) => void}}
  */
-export function mountBookChrome(pane, reader, { title, onChapter, onTranslate = () => {}, onPrevEnd = () => reader.goToPrevEnd() }) {
+export function mountBookChrome(pane, reader, {
+  title, onChapter, onTranslate = () => {}, onPrevEnd = () => reader.goToPrevEnd(), onSaveTranslation = () => {},
+}) {
   const doc = pane.ownerDocument;
   const element = elementIn(pane);
 
@@ -39,7 +41,23 @@ export function mountBookChrome(pane, reader, { title, onChapter, onTranslate = 
   // Originale | Tradotto: which language is shown first and read aloud. Only where the book can be translated.
   const { translation } = reader;
   const controls = translation ? translateSwitch(element, translation, onTranslate) : null;
-  if (controls) head.append(controls.switcher, controls.status);
+  if (controls) {
+    // There from the first chapter translated: what is saved is the translation made so far.
+    const save = element('button', 'book-translate-save');
+    named(save, t('translate.save'));
+    save.append(icon(doc, 'down', 14));
+    save.addEventListener('mousedown', (event) => event.preventDefault());
+    save.addEventListener('click', () => onSaveTranslation(save));
+    const offerSave = () => {
+      save.hidden = !translation.progress()?.done;
+    };
+    offerSave();
+    translation.onProgress(offerSave);
+    translation.onChange(offerSave);
+    const tools = element('div', 'book-translate-tools');
+    tools.append(save, controls.switcher);
+    head.append(tools, controls.status);
+  }
   const offer = downloadOffer(pane, 'book-offer');
   const prev = turn('prev', 'back', t('book.prevPage'), '←', () => reader.goLeft());
   const next = turn('next', 'forward', t('book.nextPage'), '→', () => reader.goRight());

@@ -313,6 +313,8 @@ article[data-mochi-layout="columns"]:has([data-mochi-tr]) { max-width: calc(var(
 .home-column { width: 100%; max-width: 720px; margin: 0 auto; padding: var(--space-2) var(--article-pad-x) var(--space-7); }
 .home-title { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-3) var(--space-5); margin-bottom: var(--space-4); }
 .home-hint { margin: 2px 0 0; color: var(--muted); font: 13px/1.4 var(--font-ui-s); }
+.home-ways { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.welcome .home-ways { justify-content: center; }
 .recents-title { margin: 0; color: var(--fg); font: 650 22px/1.2 var(--font-display); letter-spacing: -.01em; }
 .recents-clear { display: block; margin: var(--space-3) auto 0; }
 
@@ -428,7 +430,7 @@ article[data-mochi-layout="columns"]:has([data-mochi-tr]) { max-width: calc(var(
   animation: panel-in var(--dur-2) var(--ease);
   --icon-fill: var(--raised);
 }
-#panel[data-panel="options"] { width: min(460px, calc(100% - 16px)); }
+#panel[data-panel="options"], #panel[data-panel="url"] { width: min(460px, calc(100% - 16px)); }
 #panel[data-panel="licenses"], #panel[data-panel="shortcuts"], #panel[data-panel="voices"] { width: min(520px, calc(100% - 16px)); }
 
 @keyframes panel-in { from { opacity: 0; translate: 0 -4px; } }
@@ -516,6 +518,14 @@ article[data-mochi-layout="columns"]:has([data-mochi-tr]) { max-width: calc(var(
 .bookmark-add:hover { background: var(--surface); }
 .bookmark-add .icon { flex: none; }
 .bookmark-none { margin: var(--space-2) var(--space-3) var(--space-3); color: var(--muted); }
+
+/* The address of a page or of a file. */
+.url-form { padding: var(--space-1) var(--space-4) var(--space-4); }
+.url-row { display: flex; gap: var(--space-2); }
+.url-input { flex: 1; min-width: 0; height: 36px; padding: 0 var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-m); background: var(--bg); color: var(--fg); font: 14px/1 var(--font-ui); }
+.url-input[readonly] { color: var(--muted); }
+.url-note { margin: var(--space-3) 0 0; color: var(--muted); font: 13px/1.45 var(--font-ui-s); }
+.url-note.failed { color: var(--fg); }
 
 /* Finding words: a bar, and the results under it until one of them is gone to. */
 .find-bar { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 2px; height: 48px; padding: 0 var(--space-2) 0 var(--space-4); background: var(--raised); }
@@ -1157,7 +1167,12 @@ sup a, a.footnote-ref, .footnote-ref a { padding: 0 .15em; text-decoration: none
 /* The head of a translatable book: its title in the middle, Originale | Tradotto at the right, how far the translation is at the left. */
 .book-head:has(.book-translate) { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: var(--space-3); }
 .book-head:has(.book-translate) .book-title { grid-column: 2; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.book-translate { grid-column: 3; justify-self: end; display: inline-flex; padding: 2px; border: 1px solid var(--line); border-radius: var(--radius-m); background: var(--surface); line-height: 1; }
+.book-translate-tools { grid-column: 3; justify-self: end; display: inline-flex; align-items: center; gap: var(--space-1); }
+.book-translate-save { display: inline-grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: var(--radius-s); background: none; color: var(--muted); cursor: pointer; }
+.book-translate-save[hidden] { display: none; }
+.book-translate-save:hover { background: var(--surface-2); color: var(--fg); }
+.book-translate-save:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.book-translate { display: inline-flex; padding: 2px; border: 1px solid var(--line); border-radius: var(--radius-m); background: var(--surface); line-height: 1; }
 .book-translate-choice { padding: 4px 9px; border: 0; border-radius: var(--radius-s); background: none; color: var(--muted); font: 12px/1 var(--font-ui-s); cursor: pointer; }
 .book-translate-choice:hover { background: var(--surface-2); color: var(--fg); }
 .book-translate-choice[aria-pressed="true"] { background: var(--raised); box-shadow: 0 0 0 1px var(--line-strong); color: var(--fg); font-weight: 600; }

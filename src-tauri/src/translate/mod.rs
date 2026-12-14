@@ -4,6 +4,7 @@
 
 pub mod cache;
 pub mod catalog;
+pub mod epub;
 pub mod models;
 
 use crate::tts::TtsError;
