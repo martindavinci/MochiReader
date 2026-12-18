@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.9.9] - 2026-12-18
+
+### Added
+
+- After a scroll by hand while reading aloud, the text goes back to the voice at the next paragraph. It can be turned off in Options, under "Follow the voice at each paragraph"; "Back to the sentence" still does it at once.
+- Copy link, in the menu of the right button on a link to a web page or an email.
+- Cut, copy, paste and select all, in the menu of the right button on a text field, such as the address of Open from URL.
+
 ## [0.9.8] - 2026-12-14
 
 ### Added
