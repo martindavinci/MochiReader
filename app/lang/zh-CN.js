@@ -193,6 +193,8 @@ export default {
   'options.speechWords': '逐词跟随',
   'options.speechWordsOn': '开',
   'options.speechWordsOff': '关',
+  'options.followParagraph': '每段跟随朗读',
+  'options.followParagraphHint': '手动滚动后，到下一段时文本回到朗读位置。',
   'options.chapterStop': '在一章结束时停止',
   'options.chapterStopHint': '点按“继续”会接着读下一章。',
   'options.voiceSound': '下载语音的音色',
@@ -289,6 +291,10 @@ export default {
 
   'menu.bookmarkHere': '在此处添加书签',
   'menu.copy': '复制',
+  'menu.cut': '剪切',
+  'menu.paste': '粘贴',
+  'menu.selectAll': '全选',
+  'menu.copyLink': '复制链接',
 
   'shortcuts.files': '文件和面板',
   'shortcuts.reading': '阅读',

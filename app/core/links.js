@@ -3,6 +3,7 @@
 const DOC_SCHEME = 'mochi-doc:';
 const ANCHOR_MARK = '#';
 const EXTERNAL = /^(https?|mailto):/i;
+const MAILTO = /^mailto:/i;
 const BASE64URL = /^[A-Za-z0-9_-]+$/;
 
 /** The path a `mochi-doc:` link names: the UTF-8 bytes of the path in base64url, or null if it is damaged. */
@@ -17,11 +18,11 @@ function decodeDocPath(token) {
   }
 }
 
-function decodeAnchor(fragment) {
+function percentDecoded(text) {
   try {
-    return decodeURIComponent(fragment);
+    return decodeURIComponent(text);
   } catch {
-    return fragment;
+    return text;
   }
 }
 
@@ -39,7 +40,19 @@ export function linkAction(href) {
   }
   if (EXTERNAL.test(href)) return { type: 'external', url: href };
   if (href.startsWith(ANCHOR_MARK) && href.length > ANCHOR_MARK.length) {
-    return { type: 'anchor', id: decodeAnchor(href.slice(ANCHOR_MARK.length)) };
+    return { type: 'anchor', id: percentDecoded(href.slice(ANCHOR_MARK.length)) };
   }
   return null;
+}
+
+/**
+ * What "Copy link" puts on the clipboard: the address of a web page, or the bare address of an email link.
+ * @param {string|null|undefined} href The attribute as written.
+ * @returns {string|null} null when the link goes nowhere outside the app.
+ */
+export function linkToCopy(href) {
+  const action = linkAction(href?.trim());
+  if (action?.type !== 'external') return null;
+  const { url } = action;
+  return MAILTO.test(url) ? percentDecoded(url.replace(MAILTO, '').split('?')[0]) : url;
 }

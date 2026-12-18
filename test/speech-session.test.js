@@ -100,7 +100,9 @@ afterEach(() => {
   setLang('en');
 });
 
-function setup({ voices, state = {}, sourceMode = 'skip', inFront = () => true, engine: given, wordsOn, stopsAtChapter, everywhere } = {}) {
+function setup({
+  voices, state = {}, sourceMode = 'skip', inFront = () => true, engine: given, wordsOn, stopsAtChapter, everywhere, followsParagraph, now,
+} = {}) {
   const engine = given ?? fakeEngine(voices);
   const kept = { voices: {}, options: {}, ...state };
   kept.voices = { ...kept.voices };
@@ -161,6 +163,8 @@ function setup({ voices, state = {}, sourceMode = 'skip', inFront = () => true, 
     sourceMode: () => sourceMode,
     wordsOn,
     stopsAtChapter,
+    ...(followsParagraph ? { followsParagraph } : {}),
+    ...(now ? { now } : {}),
     ...(everywhere ? { everywhere } : {}),
   });
   sessions.push(session);
@@ -451,6 +455,61 @@ test('scrolling by hand lets go of the sentence until the reader asks to follow 
   const last = tab.reader.spoken.at(-1);
   assert.equal(last.follow, true);
   assert.equal(last.range.toString(), 'Due è qui.');
+});
+
+test('after a scroll by hand, the voice reading into a new paragraph brings the text back to it', async () => {
+  let clock = 0;
+  const { session, engine, bar } = setup({ now: () => clock });
+  const tab = fakeTab(TWO);
+  await session.start(tab.entry);
+  await flush();
+  tab.handMoves();
+  clock = 5000;
+  engine.finish();
+  await flush();
+  assert.equal(engine.said.at(-1), 'Due è qui.');
+  assert.equal(bar.view.following, false, 'the same paragraph');
+  engine.finish();
+  await flush();
+  assert.equal(engine.said.at(-1), 'Tre è qui.');
+  assert.equal(bar.view.following, true);
+  assert.equal(tab.reader.spoken.at(-1).follow, true);
+});
+
+test('with the option off, a new paragraph leaves the text where the hand put it', async () => {
+  const { session, engine, bar } = setup({ now: () => 5000, followsParagraph: () => false });
+  const tab = fakeTab(TWO);
+  await session.start(tab.entry);
+  await flush();
+  tab.handMoves();
+  engine.finish();
+  await flush();
+  engine.finish();
+  await flush();
+  assert.equal(engine.said.at(-1), 'Tre è qui.');
+  assert.equal(bar.view.following, false);
+});
+
+test('a new paragraph while the hand is still scrolling waits for the one after', async () => {
+  let clock = 0;
+  const { session, engine, bar } = setup({ now: () => clock });
+  const tab = fakeTab(TWO + TWO);
+  await session.start(tab.entry);
+  await flush();
+  engine.finish();
+  await flush();
+  clock = 1000;
+  tab.handMoves();
+  clock = 1200;
+  engine.finish();
+  await flush();
+  assert.equal(engine.said.at(-1), 'Tre è qui.');
+  assert.equal(bar.view.following, false);
+  clock = 4000;
+  engine.finish();
+  await flush();
+  assert.equal(engine.said.at(-1), 'Uno è qui.');
+  assert.equal(bar.view.following, true);
 });
 
 test('the hand of a tab not being read changes nothing', async () => {

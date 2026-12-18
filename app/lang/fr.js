@@ -193,6 +193,8 @@ export default {
   'options.speechWords': 'Suivre mot à mot',
   'options.speechWordsOn': 'Oui',
   'options.speechWordsOff': 'Non',
+  'options.followParagraph': 'Suivre la voix à chaque paragraphe',
+  'options.followParagraphHint': 'Après un défilement à la main, le texte revient à la voix au paragraphe suivant.',
   'options.chapterStop': 'S’arrêter à la fin d’un chapitre',
   'options.chapterStopHint': 'Reprendre continue avec le suivant.',
   'options.voiceSound': 'Son des voix téléchargées',
@@ -289,6 +291,10 @@ export default {
 
   'menu.bookmarkHere': 'Ajouter un signet ici',
   'menu.copy': 'Copier',
+  'menu.cut': 'Couper',
+  'menu.paste': 'Coller',
+  'menu.selectAll': 'Tout sélectionner',
+  'menu.copyLink': 'Copier le lien',
 
   'shortcuts.files': 'Fichiers et panneaux',
   'shortcuts.reading': 'Lecture',

@@ -193,6 +193,8 @@ export default {
   'options.speechWords': 'Follow word by word',
   'options.speechWordsOn': 'On',
   'options.speechWordsOff': 'Off',
+  'options.followParagraph': 'Follow the voice at each paragraph',
+  'options.followParagraphHint': 'After you scroll by hand, the text goes back to the voice at the next paragraph.',
   'options.chapterStop': 'Stop at the end of a chapter',
   'options.chapterStopHint': 'Resume goes on with the next one.',
   'options.voiceSound': 'Sound of the downloaded voices',
@@ -289,6 +291,10 @@ export default {
 
   'menu.bookmarkHere': 'Add a bookmark here',
   'menu.copy': 'Copy',
+  'menu.cut': 'Cut',
+  'menu.paste': 'Paste',
+  'menu.selectAll': 'Select all',
+  'menu.copyLink': 'Copy link',
 
   'shortcuts.files': 'Files and panels',
   'shortcuts.reading': 'Reading',

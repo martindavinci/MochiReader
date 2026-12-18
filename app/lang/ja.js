@@ -193,6 +193,8 @@ export default {
   'options.speechWords': '単語ごとに追う',
   'options.speechWordsOn': 'オン',
   'options.speechWordsOff': 'オフ',
+  'options.followParagraph': '段落ごとに音声を追う',
+  'options.followParagraphHint': '手でスクロールしたあと、次の段落で音声の位置に戻ります。',
   'options.chapterStop': '章の終わりで止める',
   'options.chapterStopHint': '「再開」で次の章に進みます。',
   'options.voiceSound': 'ダウンロードした音声の音質',
@@ -289,6 +291,10 @@ export default {
 
   'menu.bookmarkHere': 'ここにしおりを追加',
   'menu.copy': 'コピー',
+  'menu.cut': '切り取り',
+  'menu.paste': '貼り付け',
+  'menu.selectAll': 'すべて選択',
+  'menu.copyLink': 'リンクをコピー',
 
   'shortcuts.files': 'ファイルとパネル',
   'shortcuts.reading': '読書',

@@ -193,6 +193,8 @@ export default {
   'options.speechWords': '단어마다 따라가기',
   'options.speechWordsOn': '켜기',
   'options.speechWordsOff': '끄기',
+  'options.followParagraph': '문단마다 음성 따라가기',
+  'options.followParagraphHint': '직접 스크롤한 뒤 다음 문단에서 음성 위치로 돌아갑니다.',
   'options.chapterStop': '장이 끝나면 멈추기',
   'options.chapterStopHint': '다시 시작하면 다음 장으로 이어집니다.',
   'options.voiceSound': '다운로드한 음성의 소리',
@@ -289,6 +291,10 @@ export default {
 
   'menu.bookmarkHere': '여기에 책갈피 추가',
   'menu.copy': '복사',
+  'menu.cut': '잘라내기',
+  'menu.paste': '붙여넣기',
+  'menu.selectAll': '모두 선택',
+  'menu.copyLink': '링크 복사',
 
   'shortcuts.files': '파일과 패널',
   'shortcuts.reading': '읽기',

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { linkAction } from '../app/core/links.js';
+import { linkAction, linkToCopy } from '../app/core/links.js';
 
 const token = (path) => Buffer.from(path, 'utf8').toString('base64url');
 
@@ -32,4 +32,13 @@ test('everything else is ignored', () => {
   for (const href of ['javascript:x()', 'file:///C:/x.md', 'ftp://e.org', 'a/b.md', '#', '', null, undefined]) {
     assert.equal(linkAction(href), null, String(href));
   }
+});
+
+test('copying a link gives the web address, or the bare address of a mail, and nothing for a link inside the app', () => {
+  assert.equal(linkToCopy(' https://e.org/a?b=1#c '), 'https://e.org/a?b=1#c');
+  assert.equal(linkToCopy('mailto:a%2Bb@e.org?subject=Hi'), 'a+b@e.org');
+  assert.equal(linkToCopy('MAILTO:a@e.org'), 'a@e.org');
+  assert.equal(linkToCopy('#fn-1'), null);
+  assert.equal(linkToCopy(`mochi-doc:${token('C:\\x.md')}`), null);
+  assert.equal(linkToCopy(null), null);
 });

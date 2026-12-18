@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { getLang, getLocale, loadLang, t } from '../core/i18n.js';
 import { resolveKey } from '../core/keys.js';
-import { linkAction } from '../core/links.js';
+import { linkAction, linkToCopy } from '../core/links.js';
 import { fileName, isBook, isSupported, kindOf, OPENABLE_EXTENSIONS } from '../core/paths.js';
 import { Tabs } from '../core/tabs.js';
 import { bookStyle } from '../readers/epub-style.js';
@@ -89,6 +89,9 @@ const ARROW_KEY = /^Arrow/;
 const CONTROL_KEYS = new Set([' ', '+', '-', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
 const MEDIA_KEY_PREFIX = 'Media';
 const LINK_SELECTOR = 'a[href]';
+// Any link of a book, in SVG and in image maps too, whose address can be copied.
+const ANY_LINK = 'a, area';
+const XLINK_NAMESPACE = 'http://www.w3.org/1999/xlink';
 const CONTEXT_MENU = 'contextmenu';
 const CLICK = 'click';
 // What the session does on its own, as soon as it is there. Until then there is no reading for them to act on.
@@ -534,6 +537,7 @@ function loadSpeech() {
       onReading: () => drawTabBar(),
       wordsOn: () => options.speechWords !== 'off',
       stopsAtChapter: () => options.chapterStop === 'on',
+      followsParagraph: () => options.followParagraph !== 'off',
       refocus: focusText,
       soundOf: () => options.voiceSound,
     });
@@ -635,11 +639,21 @@ function showVoiceHelp(language) {
   panels.focus();
 }
 
-/** The menu of the text offers to read from the point it was opened on. The default one of the browser is off. */
+/** The address a link of the text goes to outside the app, which its menu offers to copy. */
+function linkUnder(target) {
+  const link = target.closest?.(ANY_LINK);
+  return linkToCopy(link?.getAttribute('href') ?? link?.getAttributeNS?.(XLINK_NAMESPACE, 'href'));
+}
+
+/**
+ * The menu of the text offers to read from the point it was opened on, and on a link to copy its address. The default
+ * one of the browser is off.
+ */
 async function openReadMenu(entry, event) {
   event.preventDefault();
   const { clientX: x, clientY: y, target } = event;
   const doc = target.ownerDocument;
+  const address = linkUnder(target);
   const frame = doc.defaultView.frameElement?.getBoundingClientRect();
   const selected = doc.getSelection?.()?.toString() ?? '';
   const { reader } = entry;
@@ -647,6 +661,14 @@ async function openReadMenu(entry, event) {
   const [{ openMenu }, { menuItems }, passage] = await Promise.all([import('./menu.js'), loadHighlights(), reader.selected?.()]);
   const marked = (caret && reader.highlightAt?.(caret.node, caret.offset)) ?? null;
   openMenu(document, { x: x + (frame?.left ?? 0), y: y + (frame?.top ?? 0) }, [
+    ...(address ? [{
+      label: t('menu.copyLink'),
+      glyph: 'link',
+      run: () => {
+        focusText();
+        navigator.clipboard.writeText(address);
+      },
+    }] : []),
     {
       label: t('speech.readFromHere'),
       glyph: 'speaker',
@@ -2070,6 +2092,15 @@ function onFilesDropped(files) {
   refusedZoneTimer = setTimeout(hideDropZone, TOAST_MS);
 }
 
+/** A text field has its own menu: cut, copy, paste. A book keeps its right clicks in its frame. */
+async function onFieldMenu(event) {
+  if (!event.target?.closest?.(TEXT_FIELDS)) return;
+  event.preventDefault();
+  const { openFieldMenu, textFieldOf } = await import('./field-menu.js');
+  const field = textFieldOf(event.target);
+  if (field) openFieldMenu(field, { x: event.clientX, y: event.clientY });
+}
+
 /** Not needed for the first frame, so they do not delay it. */
 function listenAfterFirstPaint() {
   fileDrops = listenFileDrops(document, { onEnter: showDropZone, onLeave: hideDropZone, onDrop: onFilesDropped });
@@ -2077,6 +2108,7 @@ function listenAfterFirstPaint() {
     lastInputWasKey = false;
   }, { capture: true });
   document.addEventListener('paste', onPaste);
+  document.addEventListener(CONTEXT_MENU, onFieldMenu);
   getCurrentWindow().onFocusChanged(onWindowFocus);
   listen('app-closing', onAppClosing);
   listen(DOWNLOAD_EVENT, ({ payload }) => onDownload(payload));

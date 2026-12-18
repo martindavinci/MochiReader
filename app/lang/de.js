@@ -193,6 +193,8 @@ export default {
   'options.speechWords': 'Wort für Wort folgen',
   'options.speechWordsOn': 'Ein',
   'options.speechWordsOff': 'Aus',
+  'options.followParagraph': 'Der Stimme bei jedem Absatz folgen',
+  'options.followParagraphHint': 'Nach manuellem Scrollen springt der Text beim nächsten Absatz zur Stimme zurück.',
   'options.chapterStop': 'Am Ende eines Kapitels anhalten',
   'options.chapterStopHint': 'Fortsetzen liest das nächste vor.',
   'options.voiceSound': 'Klang der heruntergeladenen Stimmen',
@@ -289,6 +291,10 @@ export default {
 
   'menu.bookmarkHere': 'Hier ein Lesezeichen setzen',
   'menu.copy': 'Kopieren',
+  'menu.cut': 'Ausschneiden',
+  'menu.paste': 'Einfügen',
+  'menu.selectAll': 'Alles auswählen',
+  'menu.copyLink': 'Link kopieren',
 
   'shortcuts.files': 'Dateien und Bereiche',
   'shortcuts.reading': 'Lesen',

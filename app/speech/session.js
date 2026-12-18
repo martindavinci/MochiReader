@@ -27,6 +27,8 @@ const OPTION_VOLUME = 'speechVolume';
 const LINK = 'a[href]';
 // Preparing the text of a very large document takes its time: the page works this long, then lets others have a turn.
 const PREPARE_SLICE_MS = 8;
+// A scroll by hand this recent is still going on: the paragraph after the next one brings the text back.
+const HAND_REST_MS = 1500;
 const TOP = { block: 0, sentence: 0 };
 const LAST = { block: Infinity, sentence: Infinity };
 
@@ -95,6 +97,12 @@ class SpeechSession {
   #wordsOn;
   /** Whether the reading stops at the end of a chapter, as the options say now. */
   #stopsAtChapter;
+  /** Whether a new paragraph brings the text back to the voice after a scroll by hand, as the options say now. */
+  #followsParagraph;
+  #now;
+  /** When the text was last moved by hand, and the paragraph the voice was last in. */
+  #handAt = -Infinity;
+  #block = null;
   /** Gives the keys back to the text, after a menu of the bar. */
   #refocus;
   /** The sleep timer chosen: minutes, `SLEEP_AT_CHAPTER` or null. */
@@ -123,6 +131,8 @@ class SpeechSession {
     edgeOn = () => false,
     wordsOn = () => true,
     stopsAtChapter = () => false,
+    followsParagraph = () => true,
+    now = () => Date.now(),
     refocus = () => {},
     soundOf = () => 'natural',
     everywhere = () => [],
@@ -130,6 +140,8 @@ class SpeechSession {
     this.#everywhere = everywhere;
     this.#wordsOn = wordsOn;
     this.#stopsAtChapter = stopsAtChapter;
+    this.#followsParagraph = followsParagraph;
+    this.#now = now;
     this.#refocus = refocus;
     const web = new WebSpeechEngine();
     this.#engine = engine ?? new RoutedEngine({
@@ -687,7 +699,9 @@ class SpeechSession {
   }
 
   #handMoved(reader) {
-    if (this.#entry?.reader !== reader || !this.#following) return;
+    if (this.#entry?.reader !== reader) return;
+    this.#handAt = this.#now();
+    if (!this.#following) return;
     this.#following = false;
     this.#draw();
   }
@@ -705,6 +719,19 @@ class SpeechSession {
     this.#following = true;
     this.#draw();
     this.#tellReader(this.#player.current);
+  }
+
+  /**
+   * With the option on, the voice reading on into a new paragraph brings the text back to it after a scroll by hand,
+   * unless the hand is still at it: then it waits for the paragraph after.
+   */
+  #catchUp(block) {
+    const moved = block !== this.#block;
+    this.#block = block;
+    if (!moved || this.#following || !this.#followsParagraph()) return;
+    if (this.#player.state !== STATE_PLAYING || this.#now() - this.#handAt < HAND_REST_MS) return;
+    this.#following = true;
+    this.#draw();
   }
 
   #setRate(rate) {
@@ -757,6 +784,7 @@ class SpeechSession {
   #onSentence(place) {
     // The text is on its way out: the sentence said meanwhile is nowhere in the one that comes.
     if (this.#switching) return;
+    this.#catchUp(place.block);
     const range = this.#tellReader(place);
     if (range) this.#highlighter.show(range);
     else this.#highlighter.clear();

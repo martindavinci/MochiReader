@@ -55,6 +55,7 @@ test('nothing saved means the defaults, which follow Windows', () => {
   assert.equal(DEFAULT_OPTIONS.language, 'system');
   assert.equal(DEFAULT_OPTIONS.sourceMode, 'skip');
   assert.equal(DEFAULT_OPTIONS.chapterStop, 'off');
+  assert.equal(DEFAULT_OPTIONS.followParagraph, 'on');
   assert.equal(DEFAULT_OPTIONS.epubView, 'scrolled');
   assert.ok(TEXT_SIZES.includes(DEFAULT_OPTIONS.textSize));
 });
@@ -75,7 +76,7 @@ test('the language to translate into follows the interface, in the names the mod
 
 test('saved options come back', () => {
   const saved = {
-    theme: 'dark', textSize: 22, sourceMode: 'name', speechWords: 'off', chapterStop: 'on', voiceSound: 'warm', epubView: 'scrolled', language: 'it',
+    theme: 'dark', textSize: 22, sourceMode: 'name', speechWords: 'off', followParagraph: 'off', chapterStop: 'on', voiceSound: 'warm', epubView: 'scrolled', language: 'it',
     translationLayout: 'interleaved', translationTarget: 'de', textWidth: 'wide',
     textFont: 'serif', lineHeight: 'loose', textAlign: 'justify',
   };
