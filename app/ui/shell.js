@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { getLang, getLocale, loadLang, t } from '../core/i18n.js';
 import { resolveKey } from '../core/keys.js';
-import { linkAction, linkToCopy } from '../core/links.js';
+import { isWebLink, linkAction, linkToCopy } from '../core/links.js';
 import { fileName, isBook, isSupported, kindOf, OPENABLE_EXTENSIONS } from '../core/paths.js';
 import { Tabs } from '../core/tabs.js';
 import { bookStyle } from '../readers/epub-style.js';
@@ -479,9 +479,42 @@ function showLoading(entry) {
   entry.pane.replaceChildren(loadingPage(entry.pane, message));
 }
 
-function follow(action, pane) {
+/** Where the first line of an element of the text begins and ends below, in the window of the app. */
+function placeOnScreen(element) {
+  const box = element.getClientRects?.()[0] ?? element.getBoundingClientRect();
+  const frame = element.ownerDocument.defaultView?.frameElement?.getBoundingClientRect();
+  return { x: box.left + (frame?.left ?? 0), y: box.bottom + (frame?.top ?? 0) };
+}
+
+/**
+ * A link to a web page asks, by a menu under it, whether its page is opened here or in the browser. Any other goes to
+ * the system.
+ * @param {string} url
+ * @param {Element} [link] What was clicked: without it there is nowhere to put the menu.
+ */
+async function openLink(url, link) {
+  if (!isWebLink(url) || !link?.isConnected) {
+    invoke('open_external', { url });
+    return;
+  }
+  const { openMenu } = await import('./menu.js');
+  const { x, y } = placeOnScreen(link);
+  openMenu(document, { x, y: y + GAP_PX }, [
+    { label: t('menu.openInApp'), glyph: 'doc', run: () => openAddressInPanel(url) },
+    {
+      label: t('menu.openInBrowser'),
+      glyph: 'external',
+      run: () => {
+        focusText();
+        invoke('open_external', { url });
+      },
+    },
+  ]);
+}
+
+function follow(action, pane, link) {
   if (action?.type === 'doc') openPath(action.path);
-  else if (action?.type === 'external') invoke('open_external', { url: action.url });
+  else if (action?.type === 'external') openLink(action.url, link);
   else if (action?.type === 'anchor') pane.querySelector(`#${CSS.escape(action.id)}`)?.scrollIntoView();
 }
 
@@ -722,7 +755,7 @@ async function showBook(doc, host, savedPosition) {
     width: bookWidth(null),
     hash,
     savedPosition,
-    openExternal: (url) => invoke('open_external', { url }),
+    openExternal: openLink,
     watchFrame: (frameDoc) => fileDrops?.watch(frameDoc),
     unreadableSection: t('epub.sectionError'),
     // Nothing of the engine loads until the book is first translated.
@@ -1008,7 +1041,7 @@ function mountMarkdown(doc, entry) {
       return;
     }
     event.preventDefault();
-    follow(linkAction(link.getAttribute('href')), entry.pane);
+    follow(linkAction(link.getAttribute('href')), entry.pane, link);
   });
   entry.reader.onMove((position) => savePosition(entry, position));
   entry.status = STATUS_OK;
@@ -1839,7 +1872,7 @@ async function addBookmarkAt(entry, doc, x, y) {
 
 /**
  * A text pasted while the recent files are on screen, on the home page or in their panel, becomes a file and the first
- * of them. With a document in front a paste does nothing.
+ * of them; an address alone is opened, as Open from URL does. With a document in front a paste does nothing.
  */
 async function onPaste(event) {
   if (event.target?.closest?.(TEXT_FIELDS)) return;
@@ -1852,7 +1885,12 @@ async function onPaste(event) {
     return;
   }
   try {
-    const { pastedFile } = await import('../core/pasted.js');
+    const { pastedAddress, pastedFile } = await import('../core/pasted.js');
+    const address = pastedAddress(copied);
+    if (address) {
+      openAddressInPanel(address);
+      return;
+    }
     const file = pastedFile(copied, t('paste.untitled'));
     const path = await invoke('keep_pasted_text', file);
     const name = fileName(path);
@@ -1865,9 +1903,20 @@ async function onPaste(event) {
   }
 }
 
+/** An address to open as soon as its panel is drawn, as if it had been typed there. */
+let addressToOpen = '';
+
 async function drawUrlPanel() {
+  const address = addressToOpen;
+  addressToOpen = '';
   const { renderUrlPanel } = await import('./url-panel.js');
-  return panels.current() === PANEL_URL ? renderUrlPanel(panelHost, { onOpen: openAddress }) : null;
+  return panels.current() === PANEL_URL ? renderUrlPanel(panelHost, { onOpen: openAddress, address }) : null;
+}
+
+/** As Open from URL with `address` typed: what it is downloading and what went wrong are said in its panel. */
+function openAddressInPanel(address) {
+  addressToOpen = address;
+  showPanel(PANEL_URL);
 }
 
 /** @returns {Promise<string>} The path of the file an address gave, or of the document made from its page. */

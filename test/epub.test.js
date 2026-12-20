@@ -757,11 +757,13 @@ test('external links are stopped at once and handed to the app', async (t) => {
   t.after(stubFetch(okFile()));
   const { host, view, foliate } = fakeFoliate();
   const opened = [];
-  await openEpub('u', host, openOptions({ openExternal: (url) => opened.push(url) }), foliate);
-  const event = new CustomEvent('external-link', { cancelable: true, detail: { href_: 'https://e.org/' } });
+  await openEpub('u', host, openOptions({ openExternal: (url, link) => opened.push([url, link]) }), foliate);
+  const a = { tagName: 'A' };
+  const event = new CustomEvent('external-link', { cancelable: true, detail: { href_: 'https://e.org/', a } });
   view.dispatchEvent(event);
   assert.ok(event.defaultPrevented);
-  assert.deepEqual(opened, ['https://e.org/']);
+  // The link goes with it, for the menu that asks where to open it to stand under it.
+  assert.deepEqual(opened, [['https://e.org/', a]]);
 });
 
 /** Sends a file through the transform of foliate as its loader does, and gives back what would reach the frame. */

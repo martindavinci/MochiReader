@@ -82,6 +82,7 @@ async function startShell(openDocument, {
     touched: [],
     pasted: [],
     web: { answer: null, html: '', kept: [] },
+    external: [],
     saved: [],
     asked: [],
     closed: 0,
@@ -146,6 +147,9 @@ async function startShell(openDocument, {
       return `C:\\data\\pasted\\${file.title}.${file.markdown ? 'md' : 'txt'}`;
     },
     fetch_web: (args) => state.web.answer(args.url),
+    open_external: ({ url }) => {
+      state.external.push(url);
+    },
     take_web_page: () => new TextEncoder().encode(state.web.html).buffer,
     keep_web_page: ({ title, text }) => {
       state.web.kept.push({ title, text });
@@ -1944,6 +1948,45 @@ test('an address that does not open says why in its panel, and can be corrected'
   for (let turn = 0; turn < BOOK_TURNS; turn += 1) await shell.settled();
   assert.equal(note.textContent, en['url.error.status'].replace('{status}', '403'));
   assert.ok(!form.querySelector('button').disabled);
+});
+
+test('an address pasted on the recent files opens as Open from URL does', async () => {
+  const shell = await startShell(async (path) => markdownDoc(path, 'Testo'), { options: { language: 'en' } });
+  const path = 'C:\\data\\downloaded\\a.md';
+  const asked = [];
+  shell.state.web.answer = (url) => {
+    asked.push(url);
+    return { kind: 'file', path };
+  };
+  await paste(shell, ' https://e.org/a.md\n');
+  assert.deepEqual(shell.state.pasted, [], 'it is not kept as a text');
+  assert.deepEqual(asked, ['https://e.org/a.md']);
+  assert.deepEqual(shell.calls, [path]);
+});
+
+test('a link to a web page asks whether to open it in the app or in the browser, and a mail link does not', async () => {
+  const shell = await startShell(async (path) => markdownDoc(path, '<a href="https://e.org/a.md">A</a> <a href="mailto:a@e.org">M</a>'), { options: { language: 'en' } });
+  const path = 'C:\\data\\downloaded\\a.md';
+  shell.state.web.answer = () => ({ kind: 'file', path });
+  await shell.openPaths([PATH_A]);
+  const [web, mail] = shell.panes()[0].querySelectorAll('a');
+  const choices = async () => {
+    web.dispatchEvent(new shell.window.Event('click', { bubbles: true, cancelable: true }));
+    for (let turn = 0; turn < BOOK_TURNS; turn += 1) await shell.settled();
+    return [...shell.document.querySelectorAll('.text-menu button')];
+  };
+  const [inApp, inBrowser] = await choices();
+  assert.equal(inApp.textContent, en['menu.openInApp']);
+  assert.equal(inBrowser.textContent, en['menu.openInBrowser']);
+  assert.deepEqual(shell.state.external, []);
+  inBrowser.dispatchEvent(new shell.window.Event('click'));
+  assert.deepEqual(shell.state.external, ['https://e.org/a.md']);
+  (await choices())[0].dispatchEvent(new shell.window.Event('click'));
+  for (let turn = 0; turn < BOOK_TURNS; turn += 1) await shell.settled();
+  assert.deepEqual(shell.calls, [PATH_A, path]);
+  mail.dispatchEvent(new shell.window.Event('click', { bubbles: true, cancelable: true }));
+  for (let turn = 0; turn < BOOK_TURNS; turn += 1) await shell.settled();
+  assert.deepEqual(shell.state.external, ['https://e.org/a.md', 'mailto:a@e.org']);
 });
 
 test('Ctrl+F finds words in the document, and the keys that write stay with the words', async () => {

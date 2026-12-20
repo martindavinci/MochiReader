@@ -4,6 +4,7 @@ const DOC_SCHEME = 'mochi-doc:';
 const ANCHOR_MARK = '#';
 const EXTERNAL = /^(https?|mailto):/i;
 const MAILTO = /^mailto:/i;
+const WEB = /^https?:/i;
 const BASE64URL = /^[A-Za-z0-9_-]+$/;
 
 /** The path a `mochi-doc:` link names: the UTF-8 bytes of the path in base64url, or null if it is damaged. */
@@ -44,6 +45,9 @@ export function linkAction(href) {
   }
   return null;
 }
+
+/** @param {string} url An external link. @returns {boolean} Whether it is a web page, which the app can also open. */
+export const isWebLink = (url) => WEB.test(url);
 
 /**
  * What "Copy link" puts on the clipboard: the address of a web page, or the bare address of an email link.

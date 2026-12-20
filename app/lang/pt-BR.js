@@ -295,6 +295,8 @@ export default {
   'menu.paste': 'Colar',
   'menu.selectAll': 'Selecionar tudo',
   'menu.copyLink': 'Copiar link',
+  'menu.openInApp': 'Abrir no MochiReader',
+  'menu.openInBrowser': 'Abrir no navegador',
 
   'shortcuts.files': 'Arquivos e painéis',
   'shortcuts.reading': 'Leitura',

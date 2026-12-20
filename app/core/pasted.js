@@ -22,6 +22,11 @@ const SURE_SIGNS = [
 const LIST_LINE = /^\s*(?:[*+]|\d{1,3}\.) \S/gm;
 const QUOTE_LINE = /^> \S/gm;
 const ENOUGH_LINES = 2;
+// The whole paste is one address of the web, with nothing around it. Tied to the start, it fails on the first letter
+// that is not the start of an address.
+const ONE_ADDRESS = /^(?:https?:\/\/|www\.)\S+$/i;
+// Longer than any address worth opening, with room for the spaces around it.
+const MOST_ADDRESS_CHARS = 4096;
 
 const count = (text, pattern) => (text.match(pattern) ?? []).length;
 
@@ -30,6 +35,14 @@ export function looksLikeMarkdown(text) {
   return SURE_SIGNS.some((sign) => sign.test(text))
     || count(text, LIST_LINE) >= ENOUGH_LINES
     || count(text, QUOTE_LINE) >= ENOUGH_LINES;
+}
+
+/** @param {string} text As the clipboard gives it. @returns {string|null} The address it is, which is opened, not kept. */
+export function pastedAddress(text) {
+  // A long paste is a text: it is not read through to find out.
+  if (text.length > MOST_ADDRESS_CHARS) return null;
+  const address = text.trim();
+  return ONE_ADDRESS.test(address) ? address : null;
 }
 
 /** @returns {string} `line` without its marks, cut between two words if it is long. */

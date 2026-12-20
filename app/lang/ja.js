@@ -295,6 +295,8 @@ export default {
   'menu.paste': '貼り付け',
   'menu.selectAll': 'すべて選択',
   'menu.copyLink': 'リンクをコピー',
+  'menu.openInApp': 'MochiReaderで開く',
+  'menu.openInBrowser': 'ブラウザーで開く',
 
   'shortcuts.files': 'ファイルとパネル',
   'shortcuts.reading': '読書',

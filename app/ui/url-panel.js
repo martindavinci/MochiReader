@@ -5,11 +5,12 @@ import { elementIn, panelHead } from './panel-parts.js';
 
 /**
  * @param {HTMLElement} host
- * @param {{onOpen: (address: string, form: {fail: (message: string) => void, isOpen: () => boolean}) => void}} options
- *   `onOpen` hears what was typed, and says with `fail` why it did not open.
+ * @param {{onOpen: (address: string, form: {fail: (message: string) => void, isOpen: () => boolean}) => void,
+ *   address?: string}} options `onOpen` hears what was typed, and says with `fail` why it did not open. An `address`
+ *   given here is opened at once, as if typed.
  * @returns {{focus: () => void}}
  */
-export function renderUrlPanel(host, { onOpen }) {
+export function renderUrlPanel(host, { onOpen, address = '' }) {
   const element = elementIn(host);
   const form = element('form', 'url-form');
   const field = element('input', 'url-input');
@@ -35,8 +36,7 @@ export function renderUrlPanel(host, { onOpen }) {
     note.textContent = text;
     note.classList.toggle('failed', failed);
   };
-  form.addEventListener('submit', (event) => {
-    event.preventDefault();
+  const submit = () => {
     if (busy || !field.value.trim()) return;
     show(true, t('url.working'));
     onOpen(field.value, {
@@ -46,7 +46,13 @@ export function renderUrlPanel(host, { onOpen }) {
       },
       isOpen: () => form.isConnected,
     });
+  };
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    submit();
   });
   host.replaceChildren(panelHead(host, { glyph: 'link', title: t('url.title') }), form);
+  field.value = address;
+  submit();
   return { focus: () => field.focus() };
 }

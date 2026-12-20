@@ -284,7 +284,7 @@ function followOtherLinks(view, doc, index, openExternal) {
     if (!href) return;
     const { book } = view;
     const target = book.sections[index]?.resolveHref?.(href) ?? href;
-    if (book.isExternal?.(target)) openExternal(href);
+    if (book.isExternal?.(target)) openExternal(href, link);
     else view.goTo(target);
   });
 }
@@ -873,7 +873,7 @@ export function flowFor(choice, toc) {
  * @param {string} url Where the file is.
  * @param {HTMLElement} host Takes the book in place of what it holds, once the book has a page to show.
  * @param {{flow: 'auto'|'paginated'|'scrolled', style: string, hash: () => Promise<string>,
- *   savedPosition: (key: string) => Promise<import('./reader.js').Position|null>, openExternal: (url: string) => void,
+ *   savedPosition: (key: string) => Promise<import('./reader.js').Position|null>, openExternal: (url: string, link?: Element) => void,
  *   unreadableSection: string, width?: number, parser?: object, serializer?: object}} opts `width` is a share of the
  *   usual width of the text.
  * @param {() => Promise<{makeBook: (file: File) => Promise<object>}>} [loadFoliate]
@@ -892,7 +892,7 @@ export async function openEpub(url, host, opts, loadFoliate = importFoliate) {
     const onInput = watchSections(view, opts.openExternal, handCallbacks, opts.watchFrame);
     view.addEventListener('external-link', (event) => {
       event.preventDefault();
-      opts.openExternal(event.detail.href_);
+      opts.openExternal(event.detail.href_, event.detail.a);
     });
     await view.open(book);
     view.renderer.setAttribute('flow', flowFor(opts.flow, book.toc));

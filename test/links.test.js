@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { linkAction, linkToCopy } from '../app/core/links.js';
+import { isWebLink, linkAction, linkToCopy } from '../app/core/links.js';
 
 const token = (path) => Buffer.from(path, 'utf8').toString('base64url');
 
@@ -41,4 +41,9 @@ test('copying a link gives the web address, or the bare address of a mail, and n
   assert.equal(linkToCopy('#fn-1'), null);
   assert.equal(linkToCopy(`mochi-doc:${token('C:\\x.md')}`), null);
   assert.equal(linkToCopy(null), null);
+});
+
+test('only a link to a web page can also be opened in the app', () => {
+  for (const url of ['http://e.org/x', 'HTTPS://E.ORG']) assert.equal(isWebLink(url), true, url);
+  for (const url of ['mailto:a@e.org', 'ftp://e.org', 'e.org']) assert.equal(isWebLink(url), false, url);
 });

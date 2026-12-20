@@ -295,6 +295,8 @@ export default {
   'menu.paste': '粘贴',
   'menu.selectAll': '全选',
   'menu.copyLink': '复制链接',
+  'menu.openInApp': '在 MochiReader 中打开',
+  'menu.openInBrowser': '在浏览器中打开',
 
   'shortcuts.files': '文件和面板',
   'shortcuts.reading': '阅读',
