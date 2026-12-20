@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0] - 2026-12-20
+
+### Added
+
+- A click on a link to a web page, in a document or a book, asks whether to open it in MochiReader or in the browser. In MochiReader it opens as with Open from URL.
+- An address pasted with Ctrl+V on the recent files opens at once, as with Open from URL, instead of becoming a text file.
+
 ## [0.9.9] - 2026-12-18
 
 ### Added
