@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.10.1] - 2026-12-21
+
+### Added
+
+- File information, with the ⓘ button beside Contents, in the More menu and with Ctrl+I: the characters (without line breaks), words and lines of the text, the size of the file on disk, and the characters and words selected. The text is counted as it is read, in its own language: without the marks of Markdown, a paragraph, heading or list item on each line. A book is read through once for it.
+
 ## [0.10.0] - 2026-12-20
 
 ### Added
