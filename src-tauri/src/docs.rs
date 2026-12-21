@@ -607,7 +607,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("a.md");
         fs::write(&path, "è\r\n").unwrap();
-        assert_eq!(size_with(&path.to_string_lossy(), file_len, OPEN_TIMEOUT).unwrap(), 4);
+        assert_eq!(
+            size_with(&path.to_string_lossy(), file_len, OPEN_TIMEOUT).unwrap(),
+            4
+        );
         let missing = dir.path().join("no.md");
         let error = size_with(&missing.to_string_lossy(), file_len, OPEN_TIMEOUT).unwrap_err();
         assert_eq!(error.code, OpenErrorCode::NotFound);
