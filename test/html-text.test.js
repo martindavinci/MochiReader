@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseHTML } from 'linkedom';
-import { htmlToText } from '../app/core/html-text.js';
+import { blockLines, htmlToText } from '../app/core/html-text.js';
 
 const convert = (html, options) => {
   const { body } = parseHTML(`<!doctype html><html><body>${html}</body></html>`).document;
@@ -55,4 +55,20 @@ test('what is hidden, pressed or run is left out', () => {
 
 test('plain text has no marks at all', () => {
   assert.equal(convert('<h1>T</h1><p>*a* <b>b</b><br>c</p><ul><li>d</li></ul>', { plain: true }), 'T\n\n*a* b\nc\n\n- d');
+});
+
+const lines = (html, options) => {
+  const { body } = parseHTML(`<!doctype html><html><body>${html}</body></html>`).document;
+  body.normalize();
+  return blockLines(body, options);
+};
+
+test('the lines of a page are its words, a block on each, with no marks of their own', () => {
+  assert.equal(lines('<h2>One <i>two</i></h2><p>A\n  b</p><hr><ul><li>C</li><li><p>D</p></li></ul><p></p>'), 'One two\nA b\nC\nD');
+  assert.equal(lines('<div>One<br>Two<p>Three</p>Four</div><pre>a  b\n\n  c</pre>'), 'One\nTwo\nThree\nFour\na  b\n  c');
+});
+
+test('the lines leave out what is not read, and what they are told to', () => {
+  const html = '<p>A<script>x</script><span hidden>h</span><span aria-hidden="true">i</span></p><p class="tr">T</p><p>B&shy;C</p>';
+  assert.equal(lines(html, { skip: (element) => element.matches('.tr') }), 'A\nBC');
 });

@@ -79,6 +79,16 @@ export default {
   'tools.shortcuts': 'Keyboard shortcuts',
   'tools.closeTab': 'Close tab',
 
+  'info.title': 'File information',
+  'info.characters': 'Characters (without line breaks)',
+  'info.words': 'Words',
+  'info.lines': 'Lines',
+  'info.size': 'Size on disk',
+  'info.selected': 'Selected',
+  'info.selection': '{characters} characters, {words} words',
+  'info.noSelection': 'No text selected',
+  'info.note': 'Counted on the text as it is read, in its own language: without the marks of Markdown or the pictures. Each paragraph, heading or list item is one line.',
+
   'panel.close': 'Close',
   'panel.hintOpen': '↑↓ to move · Enter to open · Esc to close',
   'panel.hintGo': '↑↓ to move · Enter to go · Esc to close',

@@ -79,6 +79,16 @@ export default {
   'tools.shortcuts': '键盘快捷键',
   'tools.closeTab': '关闭标签页',
 
+  'info.title': '文件信息',
+  'info.characters': '字符数（不含换行符）',
+  'info.words': '字数',
+  'info.lines': '行数',
+  'info.size': '磁盘大小',
+  'info.selected': '选中内容',
+  'info.selection': '{characters} 个字符，{words} 个词',
+  'info.noSelection': '未选中文本',
+  'info.note': '按阅读时的正文、以原文语言统计：不含 Markdown 标记和图片。每个段落、标题或列表项算一行。',
+
   'panel.close': '关闭',
   'panel.hintOpen': '↑↓ 移动 · Enter 打开 · Esc 关闭',
   'panel.hintGo': '↑↓ 移动 · Enter 前往 · Esc 关闭',

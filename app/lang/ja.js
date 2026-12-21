@@ -79,6 +79,16 @@ export default {
   'tools.shortcuts': 'キーボード ショートカット',
   'tools.closeTab': 'タブを閉じる',
 
+  'info.title': 'ファイル情報',
+  'info.characters': '文字数（改行を除く）',
+  'info.words': '単語数',
+  'info.lines': '行数',
+  'info.size': 'ディスク上のサイズ',
+  'info.selected': '選択範囲',
+  'info.selection': '{characters} 文字、{words} 語',
+  'info.noSelection': 'テキストが選択されていません',
+  'info.note': '読まれるとおりの本文を元の言語で数えます。Markdown の記号や画像は含みません。段落、見出し、リストの項目はそれぞれ 1 行です。',
+
   'panel.close': '閉じる',
   'panel.hintOpen': '↑↓ で移動 · Enter で開く · Esc で閉じる',
   'panel.hintGo': '↑↓ で移動 · Enter で移動先へ · Esc で閉じる',

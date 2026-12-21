@@ -39,6 +39,8 @@
  *   in the contents of a book; null if the book has none.
  * @property {(query: string) => AsyncGenerator<FoundMatch[]>} search Finds words in the language shown, a part of the
  *   text at a time.
+ * @property {() => Promise<string>} text All the text in its own language, a block on each line: what the information
+ *   of the file counts.
  * @property {() => number} searchAt The place on screen, to compare with the `at` of the matches.
  * @property {(query: string, match?: FoundMatch) => void|Promise<void>} markFound Marks the words on screen, and those of `match` more.
  * @property {(match: FoundMatch, query: string) => Promise<void>} showFound Goes to a match and marks it. A reading then

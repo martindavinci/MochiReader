@@ -79,6 +79,16 @@ export default {
   'tools.shortcuts': 'Tastenkürzel',
   'tools.closeTab': 'Tab schließen',
 
+  'info.title': 'Dateiinformationen',
+  'info.characters': 'Zeichen (ohne Zeilenumbrüche)',
+  'info.words': 'Wörter',
+  'info.lines': 'Zeilen',
+  'info.size': 'Größe auf dem Datenträger',
+  'info.selected': 'Auswahl',
+  'info.selection': '{characters} Zeichen, {words} Wörter',
+  'info.noSelection': 'Kein Text ausgewählt',
+  'info.note': 'Gezählt wird der Text, wie er gelesen wird, in seiner eigenen Sprache: ohne Markdown-Zeichen und ohne Bilder. Jeder Absatz, jede Überschrift und jeder Listenpunkt ist eine Zeile.',
+
   'panel.close': 'Schließen',
   'panel.hintOpen': '↑↓ zum Wechseln · Eingabe zum Öffnen · Esc zum Schließen',
   'panel.hintGo': '↑↓ zum Wechseln · Eingabe zum Springen · Esc zum Schließen',

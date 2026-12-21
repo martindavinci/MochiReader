@@ -136,6 +136,12 @@ async fn file_modified(path: String) -> Result<f64, OpenError> {
         .await
 }
 
+/// How big the file of a tab is, for its information. A file that is gone or a drive that does not answer is an error.
+#[tauri::command]
+async fn file_size(path: String) -> Result<u64, OpenError> {
+    docs::off_the_workers(move || docs::size_with(&path, docs::file_len, docs::OPEN_TIMEOUT)).await
+}
+
 #[tauri::command(async)]
 fn state_get(store: State<'_, Store>) -> AppState {
     store.snapshot()
@@ -717,6 +723,7 @@ pub fn run() {
             first_paint,
             measure_open_done,
             file_modified,
+            file_size,
             state_get,
             state_touch_recent,
             keep_pasted_text,

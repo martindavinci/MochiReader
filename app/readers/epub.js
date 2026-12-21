@@ -603,6 +603,23 @@ export function makeReader(view, { key, title, onInput = () => {}, place = null,
     }));
   };
 
+  /** All the text of the book in its own language, a block on each line. A damaged section has none. */
+  const text = async () => {
+    const { blockLines } = await import('../core/html-text.js');
+    const skip = (element) => element.matches(NOT_SEARCHED.original);
+    const parts = [];
+    for (const [index, section] of view.book.sections.entries()) {
+      if (section.linear === NOT_IN_READING_ORDER) continue;
+      try {
+        const doc = await sectionSource(view.book, index, { ...translating, fixed: Boolean(view.isFixedLayout) });
+        if (doc.body) parts.push(blockLines(doc.body, { skip }));
+      } catch (error) {
+        console.warn(error);
+      }
+    }
+    return parts.join('\n');
+  };
+
   async function* search(query) {
     const { sections } = view.book;
     for (let index = 0; index < sections.length; index += 1) {
@@ -767,6 +784,7 @@ export function makeReader(view, { key, title, onInput = () => {}, place = null,
     },
     highlightAt: highlightMarks.at,
     search,
+    text,
     searchAt: () => shownIndex(view) ?? view.renderer.index ?? 0,
     markFound: (query, match = null) => {
       finding = query;

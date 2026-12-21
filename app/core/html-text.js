@@ -95,6 +95,49 @@ const indented = (text, first, rest) => text.split('\n')
   .join('\n');
 
 /**
+ * The words of a page and nothing else: no marks of a list or a rule, as `htmlToText` writes even when plain. What
+ * the information of a file counts.
+ * @param {Element} root
+ * @param {{skip?: (element: Element) => boolean}} [options] `skip` leaves out more than what is never read.
+ * @returns {string} A block on each line; a line break in a block starts another line.
+ */
+export function blockLines(root, { skip = () => false } = {}) {
+  const lines = [];
+  let line = '';
+  const endLine = () => {
+    const text = line.replace(/ {2,}/g, ' ').trim();
+    if (text) lines.push(text);
+    line = '';
+  };
+  const walk = (node) => {
+    if (node.nodeType === TEXT) {
+      line += node.nodeValue.replace(PRIVATE, '').replace(INVISIBLE, '').replace(SPACES, ' ');
+      return;
+    }
+    if (node.nodeType !== ELEMENT || LEFT_OUT.has(node.localName) || isHidden(node) || skip(node)) return;
+    const name = node.localName;
+    if (name === 'br') {
+      endLine();
+      return;
+    }
+    const isBlock = IS_BLOCK.has(name);
+    if (isBlock) endLine();
+    if (name === 'pre') {
+      // Its spaces are part of it.
+      node.textContent.replace(PRIVATE, '').replace(INVISIBLE, '').split(/\r\n?|\n/).forEach((text) => {
+        if (text.trim()) lines.push(text.trimEnd());
+      });
+    } else {
+      node.childNodes.forEach(walk);
+    }
+    if (isBlock) endLine();
+  };
+  walk(root);
+  endLine();
+  return lines.join('\n');
+}
+
+/**
  * @param {Element} root What holds the text, for instance the body of a page.
  * @param {{plain?: boolean, base?: string|null, skip?: (element: Element) => boolean}} [options] `plain` writes no marks.
  *   With `base`, the address of the page, its links are kept. `skip` leaves out more than what is never read.

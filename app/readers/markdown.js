@@ -244,6 +244,17 @@ export function openMarkdown(doc, host) {
     return finder;
   };
 
+  /** All the text of the document in its own language, a block on each line. */
+  const text = async () => {
+    const [{ blockLines }, { NOT_SEARCHED }] = await Promise.all([
+      import('../core/html-text.js'),
+      import('../translate/bilingual.js'),
+    ]);
+    await filled;
+    const skip = (element) => element.matches(NOT_SEARCHED.original);
+    return roots().map((root) => blockLines(root, { skip })).join('\n');
+  };
+
   async function* search(query) {
     const { search: searchParts } = await loadFinder();
     for (const matches of searchParts(query)) {
@@ -423,6 +434,7 @@ export function openMarkdown(doc, host) {
     showHighlights,
     highlightAt: (node, offset) => highlighter?.at(node, offset) ?? null,
     search,
+    text,
     searchAt: () => position().line,
     markFound: async (query, match) => {
       await markFound(query, match);

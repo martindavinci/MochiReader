@@ -79,6 +79,16 @@ export default {
   'tools.shortcuts': 'Scorciatoie da tastiera',
   'tools.closeTab': 'Chiudi scheda',
 
+  'info.title': 'Informazioni file',
+  'info.characters': 'Caratteri (esclusi fine riga)',
+  'info.words': 'Parole',
+  'info.lines': 'Righe',
+  'info.size': 'Dimensione su disco',
+  'info.selected': 'Selezione',
+  'info.selection': '{characters} caratteri, {words} parole',
+  'info.noSelection': 'Nessun testo selezionato',
+  'info.note': 'Contato sul testo come si legge, nella sua lingua: senza i segni del Markdown né le immagini. Ogni paragrafo, titolo o voce di elenco è una riga.',
+
   'panel.close': 'Chiudi',
   'panel.hintOpen': '↑↓ per spostarti · Invio per aprire · Esc per chiudere',
   'panel.hintGo': '↑↓ per spostarti · Invio per andare · Esc per chiudere',

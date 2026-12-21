@@ -254,6 +254,20 @@ pub fn modified_with(
     answer_within(move || Ok(unix_ms(stat(Path::new(&path))?)), timeout)
 }
 
+/// How many bytes the file has on disk, within `timeout`: a drive that does not answer must not hold the page up.
+pub fn size_with(
+    path: &str,
+    stat: impl FnOnce(&Path) -> io::Result<u64> + Send + 'static,
+    timeout: Duration,
+) -> Result<u64, OpenError> {
+    let path = path.to_string();
+    answer_within(move || Ok(stat(Path::new(&path))?), timeout)
+}
+
+pub fn file_len(path: &Path) -> io::Result<u64> {
+    Ok(fs::metadata(path)?.len())
+}
+
 /// The documents of the app: the roots they open, and the file being read before the page asks for it.
 #[derive(Default)]
 pub struct Docs {
@@ -586,6 +600,17 @@ mod tests {
         let error = modified_with("Y:\\a.md", blocked, SHORT_TIMEOUT).unwrap_err();
         assert_eq!(error.code, OpenErrorCode::Timeout);
         assert!(started.elapsed() < BLOCKED_FOR);
+    }
+
+    #[test]
+    fn the_size_of_a_file_is_its_bytes_on_disk() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.md");
+        fs::write(&path, "è\r\n").unwrap();
+        assert_eq!(size_with(&path.to_string_lossy(), file_len, OPEN_TIMEOUT).unwrap(), 4);
+        let missing = dir.path().join("no.md");
+        let error = size_with(&missing.to_string_lossy(), file_len, OPEN_TIMEOUT).unwrap_err();
+        assert_eq!(error.code, OpenErrorCode::NotFound);
     }
 
     #[test]

@@ -12,6 +12,7 @@ const FIXED = new Map([
   ['ctrl+r', 'panel.recents'],
   ['ctrl+b', 'panel.bookmarks'],
   ['ctrl+t', 'panel.toc'],
+  ['ctrl+i', 'panel.info'],
   ['ctrl+f', 'panel.search'],
   ['f3', 'search.next'],
   ['shift+f3', 'search.prev'],

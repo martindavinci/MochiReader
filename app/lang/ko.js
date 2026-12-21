@@ -79,6 +79,16 @@ export default {
   'tools.shortcuts': '바로 가기 키',
   'tools.closeTab': '탭 닫기',
 
+  'info.title': '파일 정보',
+  'info.characters': '문자 수(줄바꿈 제외)',
+  'info.words': '단어 수',
+  'info.lines': '줄 수',
+  'info.size': '디스크 크기',
+  'info.selected': '선택 영역',
+  'info.selection': '{characters}자, {words}단어',
+  'info.noSelection': '선택한 텍스트 없음',
+  'info.note': '읽히는 그대로의 본문을 원래 언어로 셉니다. Markdown 기호와 그림은 빠집니다. 문단, 제목, 목록 항목은 각각 한 줄입니다.',
+
   'panel.close': '닫기',
   'panel.hintOpen': '↑↓ 이동 · Enter 열기 · Esc 닫기',
   'panel.hintGo': '↑↓ 이동 · Enter 이동하기 · Esc 닫기',

@@ -26,6 +26,10 @@ test('ctrl+r, ctrl+b and ctrl+t open recents, bookmarks and the table of content
   inEveryContext({ key: 't', ctrl: true }, 'panel.toc');
 });
 
+test('ctrl+i shows the information of the file', () => {
+  inEveryContext({ key: 'i', ctrl: true }, 'panel.info');
+});
+
 test('ctrl+d toggles a bookmark', () => {
   inEveryContext({ key: 'd', ctrl: true }, 'bookmark.toggle');
 });

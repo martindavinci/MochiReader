@@ -64,6 +64,7 @@ const PANEL_TABS = 'tabs';
 const PANEL_SHORTCUTS = 'shortcuts';
 const PANEL_VOICES = 'voices';
 const PANEL_URL = 'url';
+const PANEL_INFO = 'info';
 const PIPER_PREFIX = 'piper:';
 const KOKORO_PREFIX = 'kokoro:';
 /** A voice downloaded to this PC, by its id as the reader speaks with it. */
@@ -189,6 +190,7 @@ function moreMenuItems() {
     { label: t('highlights.title'), glyph: 'marker', keys: 'Ctrl+H', disabled: !entry?.reader, run: () => showPanel(PANEL_HIGHLIGHTS) },
     { label: t('find.title'), glyph: 'search', keys: 'Ctrl+F', disabled: !entry?.reader, run: () => openSearch() },
     { label: t('tools.contents'), glyph: 'contents', keys: 'Ctrl+T', disabled: !entry?.reader, run: () => showPanel(PANEL_TOC) },
+    { label: t('info.title'), glyph: 'info', keys: 'Ctrl+I', disabled: !entry?.reader, run: () => showPanel(PANEL_INFO) },
     { label: t('tools.options'), glyph: 'sliders', keys: 'Ctrl+,', run: () => showPanel(PANEL_OPTIONS) },
     { label: t('tools.shortcuts'), glyph: 'keyboard', keys: 'F1', run: () => showPanel(PANEL_SHORTCUTS) },
     { label: t('tools.closeTab'), glyph: 'close', keys: 'Ctrl+W', run: () => SHORTCUTS['tab.close']() },
@@ -217,6 +219,7 @@ function drawTabTools() {
     onCount: (opener) => togglePanel(PANEL_TABS, opener),
     onSearch: (opener) => (panels.current() === PANEL_SEARCH ? closePanel() : openSearch(opener)),
     onContents: (opener) => togglePanel(PANEL_TOC, opener),
+    onInfo: (opener) => togglePanel(PANEL_INFO, opener),
     onBookmarks: (opener) => togglePanel(PANEL_DOCUMENT_BOOKMARKS, opener),
     onRead: toggleReading,
     onMore: openMoreMenu,
@@ -1373,6 +1376,46 @@ async function showBookmarkMarks(entry, count) {
   if (entry.reader === reader) await reader.showBookmarks(positions);
 }
 
+/** What the text of a reader counts, found once: a book is read through for it. */
+const textStatsOf = new WeakMap();
+
+/**
+ * How much text the tab in front has, how big its file is, and how much of it is selected. What takes time is drawn
+ * when it comes.
+ */
+async function drawInfoPanel() {
+  const entry = activeEntry();
+  if (!entry) return;
+  const { reader } = entry;
+  const [{ renderFileInfo }, { textStats }] = await Promise.all([import('./file-info.js'), import('../core/text-stats.js')]);
+  const selected = await reader?.selected().catch(() => null);
+  const info = {
+    path: entry.path,
+    stats: reader ? undefined : null,
+    size: undefined,
+    selected: selected?.text ? textStats(selected.text, reader.lang) : null,
+  };
+  const draw = () => {
+    if (panels.current() === PANEL_INFO && activeEntry() === entry) renderFileInfo(panelHost, info);
+  };
+  draw();
+  const size = invoke('file_size', { path: entry.path }).catch(() => null).then((bytes) => {
+    info.size = bytes;
+    draw();
+  });
+  if (reader) {
+    if (!textStatsOf.has(reader)) textStatsOf.set(reader, reader.text().then((text) => textStats(text, reader.lang)));
+    await textStatsOf.get(reader).catch((error) => {
+      console.warn(error);
+      return null;
+    }).then((stats) => {
+      info.stats = stats;
+      draw();
+    });
+  }
+  await size;
+}
+
 function drawTabsPanel() {
   const readingEntry = speech?.reading();
   const active = tabs.active();
@@ -1815,6 +1858,7 @@ const PANELS = {
   [PANEL_SHORTCUTS]: () => renderShortcuts(panelHost),
   [PANEL_VOICES]: drawVoicesPanel,
   [PANEL_HIGHLIGHTS]: async () => (await loadHighlights()).draw(),
+  [PANEL_INFO]: drawInfoPanel,
 };
 
 async function showPanel(name, opener) {
@@ -1987,6 +2031,9 @@ const SHORTCUTS = {
   'panel.recents': () => togglePanel(PANEL_RECENTS),
   'panel.bookmarks': () => togglePanel(PANEL_BOOKMARKS),
   'panel.toc': () => togglePanel(PANEL_TOC),
+  'panel.info': () => {
+    if (activeEntry()) togglePanel(PANEL_INFO);
+  },
   'panel.options': () => togglePanel(PANEL_OPTIONS),
   'panel.search': () => openSearch(),
   'search.next': () => stepSearch(FORWARD),

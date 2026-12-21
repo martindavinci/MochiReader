@@ -79,6 +79,16 @@ export default {
   'tools.shortcuts': 'Atajos de teclado',
   'tools.closeTab': 'Cerrar pestaña',
 
+  'info.title': 'Información del archivo',
+  'info.characters': 'Caracteres (sin saltos de línea)',
+  'info.words': 'Palabras',
+  'info.lines': 'Líneas',
+  'info.size': 'Tamaño en disco',
+  'info.selected': 'Selección',
+  'info.selection': '{characters} caracteres, {words} palabras',
+  'info.noSelection': 'No hay texto seleccionado',
+  'info.note': 'Se cuenta el texto tal como se lee, en su propio idioma: sin las marcas de Markdown ni las imágenes. Cada párrafo, título o elemento de lista es una línea.',
+
   'panel.close': 'Cerrar',
   'panel.hintOpen': '↑↓ para moverte · Intro para abrir · Esc para cerrar',
   'panel.hintGo': '↑↓ para moverte · Intro para ir · Esc para cerrar',

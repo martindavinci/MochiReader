@@ -381,6 +381,7 @@ const SHORTCUTS = [
     ['Ctrl+V', 'shortcuts.paste'],
     ['Ctrl+B', 'tools.bookmarks'],
     ['Ctrl+T', 'tools.contents'],
+    ['Ctrl+I', 'info.title'],
     ['Ctrl+,', 'tools.options'],
     ['F1', 'tools.shortcuts'],
     ['Esc', 'shortcuts.closePanel'],

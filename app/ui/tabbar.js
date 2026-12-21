@@ -94,11 +94,12 @@ export function watchTabOverflow(bar, onOverflow) {
  * What sits beside the tabs, always in the same place, so nothing has to be remembered as a key.
  * @param {HTMLElement} row Where the tabs are.
  * @param {{onHome: () => void, onCount: (opener: Element) => void, onSearch: (opener: Element) => void, onContents: (opener: Element) => void,
- *   onBookmarks: (opener: Element) => void, onRead: () => void, onMore: (opener: Element) => void}} handlers
+ *   onInfo: (opener: Element) => void, onBookmarks: (opener: Element) => void, onRead: () => void,
+ *   onMore: (opener: Element) => void}} handlers
  * @returns {{setCount: (count: number|null) => void, setBookmarks: (count: number) => void,
  *   setReading: (reading: boolean) => void}}
  */
-export function createTabTools(row, { onHome, onCount, onSearch, onContents, onBookmarks, onRead, onMore }) {
+export function createTabTools(row, { onHome, onCount, onSearch, onContents, onInfo, onBookmarks, onRead, onMore }) {
   const document = row.ownerDocument;
   const tool = (className, glyph, label, keys, action) => {
     const button = document.createElement('button');
@@ -132,6 +133,7 @@ export function createTabTools(row, { onHome, onCount, onSearch, onContents, onB
   tools.append(
     tool('tool optional document-tool', 'search', t('find.title'), 'Ctrl+F', onSearch),
     tool('tool optional document-tool', 'contents', t('tools.contents'), 'Ctrl+T', onContents),
+    tool('tool optional document-tool', 'info', t('info.title'), 'Ctrl+I', onInfo),
     bookmarks,
     read,
     tool('tool', 'more', t('tools.more'), null, onMore),
